@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#173c65">
+  <meta name="description" content="Accesso alla tessera digitale e al controller del Circolo Canottieri Lazio">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Canottieri Lazio">
+  <meta name="color-scheme" content="light">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <title>Circolo Canottieri Lazio — App</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color:#152e4b; background:#f4f7fb; font-synthesis:none; }
+    * {box-sizing:border-box} html { min-height:100%; }
+    body { margin:0; min-height:100vh; min-height:100dvh;
+      background:linear-gradient(180deg,#e4f2fd 0,#f4f7fb 46%,#f4f7fb 100%); }
+    .shell { max-width:490px; margin:auto; padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom); }
+    header {padding:32px 12px 18px; text-align:center; }
+    .logo {width:min(100%,360px); height:auto; display:block; margin:0 auto 15px; }
+    .subtitle {font-size:15px; color:#617388; margin:0; line-height:1.55;}
+    .panel {background:#fff; border:1px solid #e6ecf2; border-radius:22px;
+      padding:24px; box-shadow:0 12px 36px rgba(20,54,87,.09); }
+    .eyebrow {color:#b18a1e; text-transform:uppercase; letter-spacing:.12em;
+      font-weight:800; font-size:11px; margin:0 0 11px; }
+    h1 {font-size:25px; letter-spacing:-.03em; margin:0 0 12px; line-height:1.18;}
+    .description {margin:0 0 23px; color:#5b6d80; line-height:1.55; font-size:15px;}
+    .cards {display:grid; gap:12px;}
+    button {font:inherit; border:1px solid #dfe7ef; text-align:left; background:#fbfdff;
+      border-radius:15px; padding:16px; width:100%; color:#163554; cursor:pointer;
+      transition:border-color .15s,background .15s; display:flex; align-items:center; gap:15px;}
+    button:hover,button:focus-visible {border-color:#72a7d9; background:#f2f8ff; outline:none;}
+    .symbol {display:grid; place-items:center; width:50px; height:50px; border-radius:13px;
+      background:#e9f4fd; color:#205c93; flex:none;}
+    .symbol svg {width:27px;height:27px;}
+    .text strong {display:block; font-size:16px; line-height:1.4;}
+    .text small {display:block; font-size:13px; font-weight:400; margin-top:3px; color:#63768a; line-height:1.4;}
+    .arrow {margin-left:auto; color:#8fa4b9; font-size:21px;}
+    .status {margin-top:19px; padding:14px 15px; border-radius:12px; background:#f5f8fc;
+      border-left:3px solid #cda32d; color:#415b74; font-size:13px; line-height:1.55;}
+    .message {margin-top:15px; padding:14px; border:1px solid #dce7f1; background:#eff7ff;
+      border-radius:12px; line-height:1.6; font-size:14px; color:#24476c;}
+    .message[hidden] {display:none!important;}
+    footer {text-align:center; color:#8290a1; font-size:12px; padding:24px 12px 28px; line-height:1.5;}
+    @media (max-width:380px){header {padding-top:18px}.panel{padding:18px}h1{font-size:23px}}
+    @media (prefers-reduced-motion: reduce){button{transition:none}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <img class="logo" src="./logo-circolo.png" alt="Circolo Canottieri Lazio: logo ufficiale" width="360" height="120">
+      <p class="subtitle">La tessera del Circolo, sempre con te.</p>
+    </header>
+    <main class="panel">
+      <p class="eyebrow">Anteprima tecnica · Fase 1</p>
+      <h1>Benvenuto al Circolo</h1>
+      <p class="description">Questa è la nuova applicazione web. Stiamo preparando il collegamento sicuro al gestionale già esistente.</p>
+      <div class="cards">
+        <button type="button" data-mode="socio" aria-controls="messaggio" aria-expanded="false">
+          <span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M15 14h2m4 0v3h-3m-3 2v2h3m3 0v-2"/></svg></span>
+          <span class="text"><strong>Tessera socio</strong><small>QR personale e raccolta presenze</small></span><span class="arrow" aria-hidden="true">›</span>
+        </button>
+        <button type="button" data-mode="responsabile" aria-controls="messaggio" aria-expanded="false">
+          <span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4M6 12h12"/></svg></span>
+          <span class="text"><strong>Controller responsabile</strong><small>Scansione, ricerca e approvazioni</small></span><span class="arrow" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <div class="message" id="messaggio" role="status" aria-live="polite" hidden></div>
+      <div class="status"><strong>Il gestionale attuale resta operativo.</strong><div>Nessun dato reale viene letto o modificato da questa anteprima.</div></div>
+    </main>
+    <footer>Circolo Canottieri Lazio · Versione dimostrativa PWA 0.1<br>Installazione e apertura su smartphone in fase di collaudo</footer>
+  </div>
+  <script>
+    'use strict';
+    const buttons = [...document.querySelectorAll('button[data-mode]')];
+    const message = document.getElementById('messaggio');
+    buttons.forEach(button => button.addEventListener('click', () => {
+      const socio = button.dataset.mode === 'socio';
+      message.textContent = socio
+        ? 'Tessera socio: la nuova schermata con QR e 22 presenze sarà collegata ai dati reali soltanto dopo i controlli di sicurezza.'
+        : 'Controller responsabile: i quattro accessi personali saranno migrati dopo il collaudo della tessera e del collegamento sicuro.';
+      message.hidden = false;
+      buttons.forEach(item => item.setAttribute('aria-expanded', String(item === button)));
+    }));
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js', {scope:'./'})
+          .catch(() => { /* Installazione non disponibile: la pagina resta utilizzabile. */ });
+      });
+    }
+  </script>
+</body>
+</html>
