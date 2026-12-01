@@ -30,6 +30,14 @@
     .valore { font-size: 16px; padding-top: 8px; }
     .premio { font-weight: 800; margin-top: 10px; }
     .hint { margin-top: 22px; font-size: 13px; color: #5c6e7c; }
+    .stack { display: grid; gap: 8px; margin: 14px 0; }
+    .stack button { margin: 0; }
+    .riga-socio { background: #f3f6f9; border: 1px solid #dfe7ed; padding: 14px; border-radius: 12px; margin: 10px 0; }
+    .riga-socio strong { display: block; overflow-wrap: anywhere; }
+    .riga-socio small { display: block; margin-top: 3px; color: #64748b; }
+    .azioni-socio { display: flex; gap: 8px; margin-top: 10px; }
+    .azioni-socio button { flex: 1; width: auto; margin: 0; padding: 10px 8px; font-size: 13px; }
+    .attenzione { font-size: 13px; color: #805126; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -37,7 +45,7 @@
   <main>
     <img src="logo-circolo.png" alt="Logo Circolo Canottieri Lazio" class="logo">
     <h1>Circolo Canottieri Lazio</h1>
-    <p class="sub">Controller responsabile — scansione e conferma pasto</p>
+    <p class="sub">Controller responsabile — presenze e gestione soci</p>
 
     <section id="sezioneAccesso">
       <label for="link">Incolla il link personale del responsabile</label>
@@ -46,6 +54,34 @@
     </section>
 
     <div id="stato" class="box" role="status" aria-live="polite">Verifica il responsabile per abilitare la fotocamera.</div>
+
+    <section id="menuOperazioni" hidden>
+      <h2>Operazioni responsabile</h2>
+      <div class="stack">
+        <button id="menuScanner" type="button">Registra presenza</button>
+        <button id="menuRicerca" type="button">Ricerca socio</button>
+        <button id="menuApprovazioni" type="button">Approva soci</button>
+        <button id="esciHome" type="button" class="secondary">Esci dal controller</button>
+      </div>
+      <p class="hint">Le presenze si registrano soltanto dopo la conferma esplicita.</p>
+    </section>
+
+    <section id="sezioneRicerca" hidden>
+      <h2>Ricerca socio</h2>
+      <label for="termineRicerca">Nome o cognome (almeno 3 lettere)</label>
+      <input id="termineRicerca" type="search" maxlength="60" autocomplete="off" placeholder="Cerca socio attivo">
+      <button id="cercaSoci" type="button">Cerca</button>
+      <div id="risultatiRicerca" aria-live="polite"></div>
+      <button id="tornaRicerca" type="button" class="secondary">Torna al menu</button>
+    </section>
+
+    <section id="sezioneApprovazioni" hidden>
+      <h2>Richieste di iscrizione</h2>
+      <button id="aggiornaRichieste" type="button">Aggiorna elenco</button>
+      <div id="elencoRichieste" aria-live="polite"></div>
+      <p class="attenzione">L'approvazione attiva la tessera e avvia l'invio email secondo le regole del gestionale esistente.</p>
+      <button id="tornaApprovazioni" type="button" class="secondary">Torna al menu</button>
+    </section>
 
     <section id="sezioneScanner" hidden>
       <h2 style="margin-top:24px">Leggi il QR della tessera</h2>
@@ -61,7 +97,8 @@
       </div>
       <button id="conferma" type="button" hidden>Conferma presenza (registra il pasto)</button>
       <button id="nuova" type="button" class="secondary" hidden>Leggi un'altra tessera</button>
-      <button id="esci" type="button" class="secondary">Esci dal collaudo</button>
+      <button id="tornaScanner" type="button" class="secondary">Torna al menu</button>
+      <button id="esci" type="button" class="secondary">Esci dal controller</button>
     </section>
 
     <p class="hint">La scansione del QR non registra un pasto. Una nuova presenza viene inserita solo quando premi <strong>Conferma presenza</strong>. Sono ammesse consumazioni diverse nello stesso giorno; ogni conferma distinta vale come un pasto. Non condividere il link personale del responsabile.</p>
@@ -80,6 +117,7 @@
     let richiestaInCorso = false;
     let confermaInCorso = false;
     let operazioneAttiva = null;
+    let solaConsultazione = false;
 
     function nuovoIdOperazione() {
       if (crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -135,7 +173,7 @@
         if (esito.ok && esito.dati.autorizzato === true && esito.dati.responsabile && esito.dati.responsabile.id === candidate.idResponsabile) {
           credenziali = candidate;
           $('sezioneAccesso').hidden = true;
-          $('sezioneScanner').hidden = false;
+          $('menuOperazioni').hidden = false;
           const nome = [esito.dati.responsabile.nome, esito.dati.responsabile.cognome].filter(Boolean).join(' ');
           stato('ACCESSO AUTORIZZATO — ' + candidate.idResponsabile + (nome ? ' — ' + nome : '') + '. Puoi leggere il QR della tessera.', 'ok');
         } else {
@@ -187,10 +225,10 @@
           $('ciclo').textContent = 'Ciclo: ' + s.numeroCiclo;
           $('premio').textContent = s.premio === 'NESSUNO' ? 'Nessuno sconto previsto' : s.premio;
           $('datiSocio').hidden = false;
-          operazioneAttiva = {codiceQr, idOperazione: nuovoIdOperazione(), completata: false, esitoIncerto: false};
-          $('conferma').hidden = false;
+          operazioneAttiva = solaConsultazione ? null : {codiceQr, idOperazione: nuovoIdOperazione(), completata: false, esitoIncerto: false};
+          $('conferma').hidden = solaConsultazione;
           $('conferma').disabled = false;
-          stato('TESSERA RICONOSCIUTA. Nessun pasto registrato: premi Conferma presenza solo per registrare questa consumazione.', 'ok');
+          stato(solaConsultazione ? 'SCHEDA SOCIO CONSULTATA. Nessun pasto registrato.' : 'TESSERA RICONOSCIUTA. Nessun pasto registrato: premi Conferma presenza solo per registrare questa consumazione.', 'ok');
         } else {
           const codice = esito.dati && esito.dati.errore;
           stato(codice === 'TESSERA_NON_RICONOSCIUTA_O_NON_ATTIVA' ? 'Tessera non riconosciuta o non attiva.' : codice === 'ACCESSO_NEGATO' ? 'Accesso del responsabile negato.' : 'Lettura non riuscita: ' + String(codice || 'errore API'), 'err');
@@ -260,6 +298,7 @@
       if (!credenziali || avviato || richiestaInCorso || confermaInCorso ||
           (operazioneAttiva && operazioneAttiva.esitoIncerto)) return;
       $('nuova').hidden = true;
+      solaConsultazione = false;
       $('conferma').hidden = true;
       operazioneAttiva = null;
       $('datiSocio').hidden = true;
@@ -306,11 +345,210 @@
       credenziali = null;
       $('datiSocio').hidden = true;
       $('sezioneScanner').hidden = true;
+      $('menuOperazioni').hidden = true;
+      $('sezioneRicerca').hidden = true;
+      $('sezioneApprovazioni').hidden = true;
       $('sezioneAccesso').hidden = false;
       $('nuova').hidden = true;
       $('link').value = '';
       stato('Sessione controller terminata.', '');
     });
+
+    function mostraPannello(id) {
+      $('menuOperazioni').hidden = id !== 'menuOperazioni';
+      $('sezioneScanner').hidden = id !== 'sezioneScanner';
+      $('sezioneRicerca').hidden = id !== 'sezioneRicerca';
+      $('sezioneApprovazioni').hidden = id !== 'sezioneApprovazioni';
+    }
+
+    async function tornaMenu() {
+      if (confermaInCorso || richiestaInCorso ||
+          (operazioneAttiva && operazioneAttiva.esitoIncerto)) {
+        stato('Completa o verifica la registrazione in corso prima di cambiare schermata.', 'err');
+        return;
+      }
+      await fermaCamera();
+      operazioneAttiva = null;
+      solaConsultazione = false;
+      $('conferma').hidden = true;
+      $('nuova').hidden = true;
+      $('datiSocio').hidden = true;
+      mostraPannello('menuOperazioni');
+      stato('Controller pronto. Nessuna presenza registrata durante la navigazione.', 'ok');
+    }
+
+    $('menuScanner').addEventListener('click', () => {
+      solaConsultazione = false;
+      mostraPannello('sezioneScanner');
+      stato('Pronto: avvia la fotocamera e inquadra la tessera.', '');
+    });
+    $('menuRicerca').addEventListener('click', () => {
+      mostraPannello('sezioneRicerca');
+      $('risultatiRicerca').replaceChildren();
+      stato('Inserisci almeno 3 lettere del nome o cognome.', '');
+    });
+    $('menuApprovazioni').addEventListener('click', () => {
+      mostraPannello('sezioneApprovazioni');
+      caricaRichieste();
+    });
+    $('esciHome').addEventListener('click', () => $('esci').click());
+    $('tornaScanner').addEventListener('click', tornaMenu);
+    $('tornaRicerca').addEventListener('click', tornaMenu);
+    $('tornaApprovazioni').addEventListener('click', tornaMenu);
+
+    async function apriSocioDaRicerca(idSocio, soloLettura, bottone) {
+      if (!credenziali || richiestaInCorso || confermaInCorso) return;
+      richiestaInCorso = true;
+      bottone.disabled = true;
+      stato('Verifica tessera del socio...', '');
+      try {
+        const esito = await chiama('/api/responsabile/ottieni-qr', {...credenziali, idSocio});
+        if (!esito.ok || !esito.dati || !tokenRe.test(esito.dati.codiceQr || ''))
+          throw new Error('CODICE_QR_NON_DISPONIBILE');
+        mostraPannello('sezioneScanner');
+        solaConsultazione = soloLettura;
+        const codice = esito.dati.codiceQr;
+        richiestaInCorso = false; // qrLetto applica il blocco durante la sua chiamata.
+        await qrLetto(codice);
+      } catch (_) {
+        stato('Impossibile aprire la scheda del socio. Verifica e riprova.', 'err');
+      } finally {
+        richiestaInCorso = false;
+        bottone.disabled = false;
+      }
+    }
+
+    $('cercaSoci').addEventListener('click', async () => {
+      if (!credenziali) return;
+      const termine = $('termineRicerca').value.trim();
+      if (termine.length < 3 || termine.length > 60) {
+        stato('Inserisci almeno 3 lettere del nome o cognome.', 'err');
+        return;
+      }
+      const bottone = $('cercaSoci');
+      bottone.disabled = true;
+      $('risultatiRicerca').textContent = 'Ricerca in corso...';
+      try {
+        const esito = await chiama('/api/responsabile/cerca-soci', {...credenziali, termine});
+        if (!esito.ok || !esito.dati || !Array.isArray(esito.dati.soci)) throw new Error('RICERCA_NON_RIUSCITA');
+        const box = $('risultatiRicerca');
+        box.replaceChildren();
+        if (esito.dati.soci.length === 0) {
+          box.textContent = 'Nessun socio attivo trovato.';
+          return;
+        }
+        esito.dati.soci.forEach(s => {
+          const articolo = document.createElement('article');
+          articolo.className = 'riga-socio';
+          const titolo = document.createElement('strong');
+          titolo.textContent = [s.cognome, s.nome].filter(Boolean).join(' ');
+          const azioni = document.createElement('div');
+          azioni.className = 'azioni-socio';
+          const consulta = document.createElement('button');
+          consulta.type = 'button';
+          consulta.textContent = 'Consulta';
+          consulta.addEventListener('click', () => apriSocioDaRicerca(s.idSocio, true, consulta));
+          const registra = document.createElement('button');
+          registra.type = 'button';
+          registra.textContent = 'Registra';
+          registra.addEventListener('click', () => apriSocioDaRicerca(s.idSocio, false, registra));
+          azioni.append(consulta, registra);
+          articolo.append(titolo, azioni);
+          box.appendChild(articolo);
+        });
+        if (esito.dati.limitato === true) {
+          const p = document.createElement('p');
+          p.className = 'hint';
+          p.textContent = 'Mostrati i primi 20 risultati: inserisci altre lettere per restringere la ricerca.';
+          box.appendChild(p);
+        }
+        stato('Ricerca completata. Consulta non registra presenze; Registra apre la conferma del pasto.', 'ok');
+      } catch (_) {
+        $('risultatiRicerca').textContent = 'Ricerca non disponibile. Riprova.';
+        stato('Errore durante la ricerca soci.', 'err');
+      } finally { bottone.disabled = false; }
+    });
+    $('termineRicerca').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); $('cercaSoci').click(); }
+    });
+
+    async function caricaRichieste() {
+      if (!credenziali) return;
+      $('aggiornaRichieste').disabled = true;
+      const contenitore = $('elencoRichieste');
+      contenitore.textContent = 'Caricamento delle richieste...';
+      try {
+        const esito = await chiama('/api/responsabile/richieste', {...credenziali});
+        if (!esito.ok || !esito.dati || !Array.isArray(esito.dati.richieste)) throw new Error('ELENCO_NON_DISPONIBILE');
+        contenitore.replaceChildren();
+        if (esito.dati.richieste.length === 0) {
+          contenitore.textContent = 'Nessuna richiesta in attesa.';
+          stato('Nessuna richiesta di iscrizione in attesa.', 'ok');
+          return;
+        }
+        esito.dati.richieste.forEach(s => {
+          const articolo = document.createElement('article');
+          articolo.className = 'riga-socio';
+          const titolo = document.createElement('strong');
+          titolo.textContent = [s.nome, s.cognome].filter(Boolean).join(' ');
+          const dettaglio = document.createElement('small');
+          const data = Date.parse(s.dataIscrizione);
+          dettaglio.textContent = Number.isFinite(data) ?
+            'Iscrizione: ' + new Date(data).toLocaleDateString('it-IT') : 'Iscrizione in attesa';
+          const azioni = document.createElement('div');
+          azioni.className = 'azioni-socio';
+          const approva = document.createElement('button');
+          approva.type = 'button';
+          approva.textContent = 'Approva';
+          const rifiuta = document.createElement('button');
+          rifiuta.type = 'button';
+          rifiuta.className = 'secondary';
+          rifiuta.textContent = 'Rifiuta';
+          async function decidi(decisione) {
+            if (!credenziali || approva.disabled || rifiuta.disabled) return;
+            const domanda = decisione === 'APPROVA' ?
+              'Confermi l’approvazione del socio e l’invio automatico della tessera per email?' :
+              'Confermi il rifiuto della richiesta?';
+            if (!window.confirm(domanda)) return;
+            approva.disabled = true;
+            rifiuta.disabled = true;
+            stato('Operazione in corso. Non chiudere la pagina.', '');
+            try {
+              const esito = await chiama('/api/responsabile/decidi', {...credenziali, idSocio: s.idSocio, decisione});
+              if (esito.ok && esito.dati && esito.dati.successo === true) {
+                stato(esito.dati.messaggio || 'Operazione completata.', 'ok');
+                articolo.remove();
+                if (!contenitore.querySelector('.riga-socio'))
+                  contenitore.textContent = 'Nessuna richiesta in attesa.';
+              } else {
+                stato('ESITO DA VERIFICARE. Controlla il foglio SOCI e aggiorna l’elenco. Non ripetere l’approvazione automaticamente.', 'err');
+              }
+            } catch (_) {
+              stato('CONNESSIONE INTERROTTA. Verifica il foglio SOCI prima di riprovare, per evitare doppie operazioni.', 'err');
+            } finally {
+              // Non riabilitare i pulsanti dopo esito incerto: l'operatore
+              // deve controllare lo stato prima di un nuovo tentativo.
+            }
+          }
+          approva.addEventListener('click', () => decidi('APPROVA'));
+          rifiuta.addEventListener('click', () => decidi('RIFIUTA'));
+          azioni.append(approva, rifiuta);
+          articolo.append(titolo, dettaglio, azioni);
+          contenitore.appendChild(articolo);
+        });
+        if (esito.dati.limitato === true) {
+          const p = document.createElement('p');
+          p.textContent = 'Mostrate le prime 20 richieste in attesa.';
+          p.className = 'hint';
+          contenitore.appendChild(p);
+        }
+        stato('Elenco delle richieste aggiornato.', 'ok');
+      } catch (_) {
+        contenitore.textContent = 'Impossibile caricare le richieste.';
+        stato('Errore durante la lettura delle richieste di iscrizione.', 'err');
+      } finally { $('aggiornaRichieste').disabled = false; }
+    }
+    $('aggiornaRichieste').addEventListener('click', caricaRichieste);
 
     window.addEventListener('pagehide', () => {
       credenziali = null;
