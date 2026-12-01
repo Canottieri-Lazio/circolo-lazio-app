@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://circolo-lazio-api.laziocanottieri.workers.dev; base-uri 'none'; form-action 'none'">
+  <title>CCL — Prova accesso responsabile</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 18px; min-height: 100vh; background: #f2f5f8; color: #17324d; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    main { max-width: 500px; margin: 20px auto; padding: 26px 22px; background: #fff; border: 1px solid #dfe7ed; border-radius: 20px; box-shadow: 0 7px 25px rgba(15,35,60,.06); }
+    .logo { display: block; width: min(185px,65%); height: auto; margin: 0 auto 15px; }
+    h1 { font-size: 22px; margin: 0 0 4px; text-align: center; }
+    .sub { margin: 0 0 24px; color: #607387; text-align: center; }
+    label { display: block; font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+    input { width: 100%; padding: 15px 13px; font: inherit; border: 1px solid #b9c9d5; border-radius: 10px; outline-offset: 3px; }
+    input:focus { border-color: #1d5d9d; }
+    button { display: block; width: 100%; padding: 15px 12px; margin-top: 16px; background: #173c65; color: #fff; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1.3; border: 0; border-radius: 10px; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: progress; }
+    .box { margin-top: 20px; padding: 14px; border-radius: 10px; background: #edf2f7; border: 1px solid #dbe5ed; }
+    .ok { color: #165c37; background: #e8f7ed; border-color: #c4e7d0; }
+    .err { color: #8d2929; background: #fdf0ef; border-color: #f0c5bf; }
+    .hint { margin-top: 22px; font-size: 13px; color: #5c6e7c; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="logo-circolo.png" alt="Logo Circolo Canottieri Lazio" class="logo">
+    <h1>Circolo Canottieri Lazio</h1>
+    <p class="sub">Collaudo accesso responsabile — sola verifica</p>
+
+    <label for="link">Incolla il tuo link personale del controller</label>
+    <input id="link" type="password" placeholder="Link RESP-001" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="url">
+    <button id="verifica" type="button">Verifica accesso</button>
+
+    <div id="risultato" class="box" role="status" aria-live="polite">
+      Questa prova controlla soltanto l'accesso. Non approva soci e non registra pasti.
+    </div>
+    <p class="hint">Il link viene letto esclusivamente in questa pagina e usato per la richiesta HTTPS all'API del Circolo. Non viene aggiunto all'indirizzo della pagina né salvato nei cookie o nella memoria permanente del browser. Non condividere il link con altre persone.</p>
+  </main>
+  <script>
+  (function () {
+    'use strict';
+    const API = 'https://circolo-lazio-api.laziocanottieri.workers.dev/api/responsabile/verifica';
+    const idRe = /^RESP-00[1-4]$/;
+    const tokenRe = /^[a-fA-F0-9]{64}$/;
+    const campo = document.getElementById('link');
+    const pulsante = document.getElementById('verifica');
+    const risultato = document.getElementById('risultato');
+
+    function mostra(testo, tipo) {
+      risultato.textContent = testo;
+      risultato.className = 'box' + (tipo ? ' ' + tipo : '');
+    }
+
+    function datiDaLink(link) {
+      const url = new URL(link);
+      if (url.protocol !== 'https:' || url.hostname !== 'script.google.com' ||
+          !/^\/macros\/s\/[^/?#]+\/exec$/.test(url.pathname) ||
+          url.searchParams.get('pagina') !== 'controller') {
+        throw new Error('LINK_NON_VALIDO');
+      }
+      const idResponsabile = url.searchParams.get('id');
+      const tokenResponsabile = url.searchParams.get('token');
+      if (!idRe.test(idResponsabile || '') || !tokenRe.test(tokenResponsabile || '')) {
+        throw new Error('LINK_NON_VALIDO');
+      }
+      return {idResponsabile, tokenResponsabile};
+    }
+
+    pulsante.addEventListener('click', async function () {
+      let credenziali;
+      try {
+        credenziali = datiDaLink(campo.value.trim());
+      } catch (_) {
+        mostra('Link non riconosciuto. Copia il valore completo di LINK_RESP-001 dalle proprietà dello script originale.', 'err');
+        return;
+      }
+      // Non conservare il link completo nel campo dopo il click.
+      campo.value = '';
+      pulsante.disabled = true;
+      mostra('Verifica dell’accesso in corso...', '');
+
+      try {
+        const risposta = await fetch(API, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(credenziali),
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+          credentials: 'omit'
+        });
+        const dati = await risposta.json();
+        if (risposta.ok && dati.autorizzato === true && dati.responsabile &&
+            idRe.test(dati.responsabile.id || '') &&
+            dati.responsabile.id === credenziali.idResponsabile) {
+          const nome = [dati.responsabile.nome, dati.responsabile.cognome].filter(Boolean).join(' ');
+          mostra('ACCESSO AUTORIZZATO — ' + dati.responsabile.id + (nome ? ' — ' + nome : '') + '. Nessuna presenza registrata.', 'ok');
+        } else if (dati.errore === 'ACCESSO_NEGATO') {
+          mostra('ACCESSO NEGATO. Controlla il link personale e che il responsabile sia attivo.', 'err');
+        } else {
+          mostra('Verifica non completata. Errore API: ' + String(dati.errore || risposta.status), 'err');
+        }
+      } catch (_) {
+        mostra('Connessione non riuscita. Controlla che la pagina sia aperta su GitHub Pages e riprova.', 'err');
+      } finally {
+        credenziali = null;
+        pulsante.disabled = false;
+      }
+    });
+  })();
+  </script>
+</body>
+</html>
