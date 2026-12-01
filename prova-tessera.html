@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light">
+  <title>Circolo Canottieri Lazio — Collaudo tessera</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f6fa; color: #17324d; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    main { max-width: 470px; margin: 20px auto; padding: 18px; }
+    .scheda { background: white; border-radius: 20px; padding: 24px; box-shadow: 0 5px 25px #163a5a15; }
+    .logo { display: block; width: min(100%, 320px); height: auto; margin: 0 auto 15px; }
+    h1 { font-size: 22px; line-height: 1.2; margin: 0 0 10px; text-align: center; }
+    h2 { font-size: 18px; margin: 24px 0 7px; }
+    p { margin: 0 0 14px; }
+    .sottotitolo { text-align: center; color: #64748b; font-size: 14px; margin-bottom: 24px; }
+    label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 7px; }
+    input { width: 100%; padding: 14px 12px; font-size: 16px; border: 1px solid #b9c9d8; border-radius: 10px; background: white; color: #17324d; }
+    input:focus { outline: 2px solid #3d82c1; outline-offset: 1px; }
+    button { display: block; width: 100%; margin-top: 12px; border: 0; background: #173c65; color: white; border-radius: 10px; padding: 15px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .info { margin-top: 12px; font-size: 13px; color: #63768a; }
+    .stato { border-radius: 10px; background: #edf4fb; padding: 13px; font-size: 14px; margin-top: 18px; overflow-wrap: anywhere; }
+    .stato.errore { background: #fff0ef; color: #9c2727; }
+    .stato.ok { background: #e7f7ed; color: #166534; }
+    .nome { font-weight: 750; font-size: 21px; margin: 5px 0 13px; }
+    .contatori { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 13px; font-weight: bold; }
+    .pallini { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; }
+    .pallino { aspect-ratio: 1; border-radius: 100%; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: #ebf0f5; color: #56708b; border: 1px solid #dfe7ef; }
+    .pallino.completato { background: #173c65; color: white; border-color: #173c65; }
+    .pallino.premio11 { border-color: #c99e2a; box-shadow: inset 0 0 0 1px #c99e2a; }
+    .pallino.premio22 { border-color: #2d81bb; box-shadow: inset 0 0 0 1px #2d81bb; }
+    .legenda { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #64748b; margin-top: 10px; }
+    [hidden] { display: none !important; }
+    footer { margin-top: 20px; font-size: 12px; color: #72859a; text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="scheda">
+      <img class="logo" src="./logo-circolo.png" alt="Logo Circolo Canottieri Lazio">
+      <h1>Collaudo tessera digitale</h1>
+      <p class="sottotitolo">Test della lettura protetta · Nessuna presenza verrà registrata</p>
+      <form id="modulo" autocomplete="off">
+        <label for="collegamento">Incolla il collegamento personale della tessera ricevuto via email</label>
+        <input id="collegamento" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="https://script.google.com/macros/s/…/exec?pagina=tessera…">
+        <button id="verifica" type="submit">Verifica tessera e presenze</button>
+      </form>
+      <p class="info">Il link non viene salvato nel telefono, nel browser o su GitHub. Serve solo per questa verifica. Non inviarlo in chat e non includerlo negli screenshot.</p>
+      <div id="stato" class="stato" role="status" aria-live="polite" hidden></div>
+      <section id="risultato" hidden aria-label="Risultato verifica tessera">
+        <h2>Accesso autorizzato</h2>
+        <p id="nome" class="nome"></p>
+        <div class="contatori"><span id="presenze">0 / 22</span><span id="ciclo">Ciclo 1</span></div>
+        <div id="pallini" class="pallini" aria-label="22 presenze del ciclo"></div>
+        <div class="legenda"><span>11ª: sconto 50%</span><span>22ª: sconto 100%</span></div>
+        <p class="info">Questa prova verifica nome e conteggio. Il QR grafico verrà integrato nella tessera definitiva.</p>
+      </section>
+    </div>
+    <footer>Circolo Canottieri Lazio · Pagina temporanea di collaudo</footer>
+  </main>
+  <script>
+    "use strict";
+    const API = "https://circolo-lazio-api.laziocanottieri.workers.dev/api/tessera";
+    const formatoId = /^CCL-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const formatoToken = /^[a-f0-9]{64}$/i;
+    const modulo = document.getElementById("modulo");
+    const campo = document.getElementById("collegamento");
+    const verifica = document.getElementById("verifica");
+    const stato = document.getElementById("stato");
+    const risultato = document.getElementById("risultato");
+
+    function messaggio(testo, tipo) {
+      stato.textContent = testo;
+      stato.className = "stato" + (tipo ? " " + tipo : "");
+      stato.hidden = false;
+    }
+
+    function estraiCredenziali(testo) {
+      let collegamento = new URL(testo.trim());
+      // Outlook può sostituire il collegamento originale con un Safe Link.
+      if (/^(?:[a-z0-9-]+\.)*safelinks\.protection\.outlook\.com$/i.test(collegamento.hostname)) {
+        const originale = collegamento.searchParams.get("url");
+        if (!originale) throw new Error("Collegamento non riconosciuto.");
+        collegamento = new URL(originale);
+      }
+      if (
+        collegamento.protocol !== "https:" ||
+        collegamento.hostname !== "script.google.com" ||
+        !/^\/macros\/s\/[^/]+\/exec\/?$/.test(collegamento.pathname) ||
+        collegamento.searchParams.get("pagina") !== "tessera"
+      ) {
+        throw new Error("Incolla il collegamento personale della tessera, non quello del controller.");
+      }
+      const idSocio = collegamento.searchParams.get("id") || "";
+      const tokenTessera = collegamento.searchParams.get("accesso") || "";
+      if (!formatoId.test(idSocio) || !formatoToken.test(tokenTessera)) {
+        throw new Error("Collegamento tessera incompleto o non valido.");
+      }
+      return {idSocio, tokenTessera};
+    }
+
+    function mostraPresenze(dati) {
+      const conteggio = dati.presenze;
+      document.getElementById("nome").textContent = [dati.socio.nome, dati.socio.cognome].filter(Boolean).join(" ");
+      document.getElementById("presenze").textContent = conteggio.presenzeCiclo + " / 22";
+      document.getElementById("ciclo").textContent = "Ciclo " + conteggio.numeroCiclo;
+      const griglia = document.getElementById("pallini");
+      griglia.replaceChildren();
+      for (let n = 1; n <= 22; n++) {
+        const elemento = document.createElement("span");
+        elemento.className = "pallino" + (n <= conteggio.presenzeCiclo ? " completato" : "") +
+          (n === 11 ? " premio11" : n === 22 ? " premio22" : "");
+        elemento.textContent = String(n);
+        griglia.append(elemento);
+      }
+      risultato.hidden = false;
+    }
+
+    modulo.addEventListener("submit", async function(evento) {
+      evento.preventDefault();
+      risultato.hidden = true;
+      let credenziali;
+      try {
+        credenziali = estraiCredenziali(campo.value);
+      } catch (errore) {
+        messaggio(errore.message || "Collegamento non valido.", "errore");
+        return;
+      } finally {
+        // Il link con il token non deve restare nel campo di testo.
+        campo.value = "";
+      }
+      verifica.disabled = true;
+      messaggio("Verifica in corso…", "");
+      try {
+        const risposta = await fetch(API, {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify(credenziali),
+          credentials: "omit",
+          cache: "no-store",
+          referrerPolicy: "no-referrer"
+        });
+        credenziali = null;
+        let dati;
+        try { dati = await risposta.json(); }
+        catch (_) { throw new Error("Risposta del servizio non leggibile."); }
+        if (!risposta.ok || dati.autorizzato !== true) {
+          if (dati.errore === "ACCESSO_NEGATO") {
+            throw new Error("Tessera non autorizzata. Verifica che il link appartenga a un socio attivo.");
+          }
+          throw new Error("Lettura non riuscita (" + (dati.errore || risposta.status) + ").");
+        }
+        if (!dati.socio || !dati.presenze ||
+            !Number.isInteger(dati.presenze.presenzeCiclo) ||
+            !Number.isInteger(dati.presenze.numeroCiclo)) {
+          throw new Error("Il servizio ha restituito dati incompleti.");
+        }
+        mostraPresenze(dati);
+        messaggio("Lettura autorizzata completata. Nessuna presenza registrata.", "ok");
+      } catch (errore) {
+        messaggio(errore.message || "Impossibile raggiungere il servizio.", "errore");
+      } finally {
+        credenziali = null;
+        verifica.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
