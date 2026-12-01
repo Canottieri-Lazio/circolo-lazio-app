@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#173c65">
+  <title>Iscrizione soci — Circolo Canottieri Lazio</title>
+  <style>
+    :root{color-scheme:light;--navy:#173c65;--ink:#193653;--muted:#60758c;--line:#d5e0eb;--bg:#f1f5f9}
+    *{box-sizing:border-box}
+    html{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#eaf5fc 0%,var(--bg) 260px);color:var(--ink)}
+    main{max-width:530px;margin:32px auto 42px;padding:27px 30px 31px;background:white;border:1px solid #e1eaf2;border-radius:20px;box-shadow:0 12px 32px #102f4914}
+    .logo{display:block;width:min(240px,72%);height:auto;margin:2px auto 22px;object-fit:contain}
+    h1{font-size:clamp(23px,5vw,27px);letter-spacing:-.7px;line-height:1.15;text-align:center;margin:0 0 7px}
+    .subtitle{text-align:center;color:var(--muted);font-size:15px;line-height:1.5;margin:0 0 21px}
+    .intro{padding:14px 16px;border:1px solid #d5e7f4;background:#f3f9ff;border-radius:12px;color:#36536e;font-size:13px;line-height:1.55;margin-bottom:23px}
+    form{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}
+    .field{min-width:0}.full{grid-column:1/-1}
+    label{display:block;margin:0 0 7px;font-size:13px;font-weight:700;color:#28445f}
+    input:not([type="checkbox"]){width:100%;padding:13px 12px;font:inherit;font-size:16px;border-radius:10px;border:1px solid #bdcedd;background:white;color:#183852;outline-offset:1px}
+    input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #2676bd;outline-offset:2px}
+    input::placeholder{color:#8596a7}
+    #codiceFiscale{text-transform:uppercase;letter-spacing:1px}
+    small{display:block;margin-top:5px;color:var(--muted);font-size:12px}
+    .privacy{grid-column:1/-1;padding:13px;background:#f7f9fc;border:1px solid #e1e8f0;border-radius:11px}
+    .privacy label{display:flex;align-items:flex-start;gap:9px;line-height:1.5;font-weight:500;font-size:13px;margin:0}
+    .privacy input{height:17px;width:17px;flex-shrink:0;margin-top:2px}
+    a{color:#1767a6}
+    .bot{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+    .captcha{grid-column:1/-1;min-height:65px;display:flex;align-items:center;justify-content:center}
+    button{grid-column:1/-1;width:100%;padding:16px 14px;border:0;border-radius:11px;background:var(--navy);color:white;font-size:16px;font-weight:700;cursor:pointer}
+    button:disabled{opacity:.52;cursor:not-allowed}
+    #messaggio{grid-column:1/-1;line-height:1.55;font-size:14px;text-align:center;min-height:20px;white-space:pre-line}
+    .errore{color:#b42318}.successo{color:#166534}.attesa{color:#465f79}
+    footer{margin:19px auto 0;color:#7a8a9b;text-align:center;font-size:12px;line-height:1.5}
+    @media(max-width:500px){main{margin:12px 10px 24px;padding:24px 18px;border-radius:16px}form{grid-template-columns:1fr;gap:15px}.field{grid-column:1/-1}}
+  </style>
+</head>
+<body>
+  <main>
+    <img class="logo" src="./logo-circolo.png" alt="Logo Circolo Canottieri Lazio" width="240" height="80">
+    <h1>Richiesta di iscrizione</h1>
+    <p class="subtitle">Circolo Canottieri Lazio<br>Programma presenze ristorante</p>
+    <div class="intro">Compila i dati per richiedere la tessera digitale. Dopo l'approvazione di un responsabile, riceverai via email il collegamento personale con il QR. La richiesta non attiva immediatamente la tessera.</div>
+    <form id="modulo">
+      <div class="field"><label for="nome">Nome *</label><input id="nome" name="nome" type="text" autocomplete="given-name" maxlength="80" required></div>
+      <div class="field"><label for="cognome">Cognome *</label><input id="cognome" name="cognome" type="text" autocomplete="family-name" maxlength="80" required></div>
+      <div class="field full"><label for="luogoNascita">Luogo di nascita *</label><input id="luogoNascita" name="luogoNascita" type="text" autocomplete="off" maxlength="100" required></div>
+      <div class="field full"><label for="dataNascita">Data di nascita *</label><input id="dataNascita" name="dataNascita" type="date" autocomplete="bday" required></div>
+      <div class="field full"><label for="codiceFiscale">Codice fiscale *</label><input id="codiceFiscale" name="codiceFiscale" type="text" minlength="16" maxlength="16" pattern="[A-Za-z0-9]{16}" spellcheck="false" autocapitalize="characters" autocomplete="off" required><small>16 caratteri alfanumerici</small></div>
+      <div class="field full"><label for="telefono">Telefono *</label><input id="telefono" name="telefono" type="tel" autocomplete="tel" maxlength="25" required></div>
+      <div class="field full"><label for="email">Email *</label><input id="email" name="email" type="email" autocomplete="email" maxlength="150" required><small>La tessera verrà inviata a questo indirizzo dopo l'approvazione.</small></div>
+      <div class="bot" aria-hidden="true"><label for="sitoWeb">Non compilare questo campo</label><input type="text" name="sitoWeb" id="sitoWeb" tabindex="-1" autocomplete="off"></div>
+      <div class="privacy">
+        <label><input id="informativa" type="checkbox" required disabled><span>Dichiaro di aver preso visione dell'<a id="linkPrivacy" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">informativa sul trattamento dei dati personali</a>. *</span></label>
+      </div>
+      <div class="captcha"><div id="turnstile-mount"></div></div>
+      <button id="invia" type="submit" disabled>Invia richiesta di iscrizione</button>
+      <div id="messaggio" class="attesa" role="status" aria-live="polite">Verifica della disponibilità del servizio in corso…</div>
+    </form>
+    <footer>Le iscrizioni sono soggette ad approvazione del Circolo.<br>Non vengono assegnati punti prima dell'attivazione.</footer>
+  </main>
+  <script>
+    "use strict";
+    const API = "https://circolo-lazio-api.laziocanottieri.workers.dev";
+    const form = document.getElementById("modulo");
+    const invia = document.getElementById("invia");
+    const messaggio = document.getElementById("messaggio");
+    const privacy = document.getElementById("informativa");
+    const privacyLink = document.getElementById("linkPrivacy");
+    const cf = document.getElementById("codiceFiscale");
+    let tokenSicurezza = "";
+    let widgetId = null;
+    let servizioAttivo = false;
+    let inviato = false;
+    let invioInCorso = false;
+    cf.addEventListener("input", () => {cf.value = cf.value.toUpperCase();});
+    function stato(testo, classe) {
+      messaggio.textContent = testo;
+      messaggio.className = classe || "attesa";
+    }
+    function aggiornaInvio(){
+      invia.disabled = !servizioAttivo || !tokenSicurezza || !privacy.checked || inviato || invioInCorso;
+    }
+    privacy.addEventListener("change", aggiornaInvio);
+    async function avvia(){
+      try {
+        const r = await fetch(API + "/api/iscrizione/config", {cache:"no-store",headers:{"Accept":"application/json"}});
+        if(!r.ok) throw new Error("config");
+        const c = await r.json();
+        if(!c.pronto || typeof c.turnstileSiteKey !== "string" ||
+            typeof c.informativaPrivacyUrl !== "string" ||
+            !c.informativaPrivacyUrl.startsWith("https://")) {
+          stato("Le iscrizioni online non sono ancora attive. Il modulo sarà disponibile dopo la configurazione del Circolo.", "attesa");
+          return;
+        }
+        privacyLink.href = c.informativaPrivacyUrl;
+        privacyLink.removeAttribute("aria-disabled");
+        privacy.disabled = false;
+        const script = document.createElement("script");
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.onload = () => {
+          if(!window.turnstile){stato("Verifica di sicurezza non disponibile. Ricarica la pagina.","errore");return;}
+          try{
+            widgetId=window.turnstile.render("#turnstile-mount",{
+              sitekey:c.turnstileSiteKey,
+              action:"iscrizione",
+              callback:(token)=>{tokenSicurezza=token;aggiornaInvio();},
+              "expired-callback":()=>{tokenSicurezza="";aggiornaInvio();},
+              "error-callback":()=>{tokenSicurezza="";aggiornaInvio();stato("Verifica di sicurezza non riuscita. Riprova.","errore");}
+            });
+            servizioAttivo=true;
+            stato("Compila il modulo per inviare la richiesta.","attesa");
+            aggiornaInvio();
+          }catch(_){stato("Verifica di sicurezza non disponibile. Ricarica la pagina.","errore");}
+        };
+        script.onerror=()=>stato("Impossibile caricare la verifica di sicurezza. Riprova più tardi.","errore");
+        document.head.appendChild(script);
+      }catch(_){
+        stato("Servizio di registrazione temporaneamente non disponibile. Nessun dato è stato inviato.","errore");
+      }
+    }
+    form.addEventListener("submit", async (ev)=>{
+      ev.preventDefault();
+      if(!form.reportValidity() || !privacy.checked || !tokenSicurezza || !servizioAttivo || inviato || invioInCorso) return;
+      invioInCorso=true;aggiornaInvio();stato("Invio della richiesta in corso…","attesa");
+      const dati={
+        nome:document.getElementById("nome").value.trim(),
+        cognome:document.getElementById("cognome").value.trim(),
+        luogoNascita:document.getElementById("luogoNascita").value.trim(),
+        dataNascita:document.getElementById("dataNascita").value,
+        codiceFiscale:cf.value.trim().toUpperCase(),
+        telefono:document.getElementById("telefono").value.trim(),
+        email:document.getElementById("email").value.trim(),
+        sitoWeb:document.getElementById("sitoWeb").value,
+        informativaPresaVisione:true,
+        turnstileToken:tokenSicurezza
+      };
+      try{
+        const r=await fetch(API + "/api/iscrizione",{
+          method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(dati)
+        });
+        const esito=await r.json();
+        if(r.ok && esito.successo===true){
+          inviato=true;form.reset();tokenSicurezza="";
+          stato("Richiesta inviata correttamente. Riceverai la tessera via email dopo l'approvazione del Circolo.","successo");
+          return;
+        }
+        if(esito && ["RICHIESTA_NON_VALIDA","DATI_NON_VALIDI","VERIFICA_SICUREZZA_FALLITA"].includes(esito.errore)){
+          stato("Verifica i dati e riprova. Se il controllo di sicurezza è scaduto, completalo nuovamente.","errore");
+          tokenSicurezza="";
+          if(widgetId!==null && window.turnstile)window.turnstile.reset(widgetId);
+        }else{
+          stato("Non è possibile confermare l'esito dell'invio. Prima di riprovare, chiedi al Circolo di verificare la richiesta.","errore");
+          inviato=true; // evita un invio duplicato dopo esito incerto
+        }
+      }catch(_){
+        stato("Connessione interrotta: l'esito dell'invio è incerto. Contatta il Circolo prima di riprovare.","errore");
+        inviato=true;
+      }finally{invioInCorso=false;aggiornaInvio();}
+    });
+    avvia();
+  </script>
+</body>
+</html>
