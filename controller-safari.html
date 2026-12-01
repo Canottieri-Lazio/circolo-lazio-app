@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Circolo Canottieri Lazio — Controller responsabile</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 18px; background: #f2f5f8; color: #17324d; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    main { max-width: 500px; margin: 16px auto; padding: 24px 20px; background: #fff; border: 1px solid #dfe7ed; border-radius: 20px; box-shadow: 0 7px 25px rgba(15,35,60,.06); }
+    .logo { display: block; width: min(185px, 65%); height: auto; margin: 0 auto 15px; }
+    h1 { font-size: 22px; margin: 0 0 4px; text-align: center; }
+    .sub { margin: 0 0 24px; color: #607387; text-align: center; }
+    h2 { font-size: 18px; margin: 0 0 14px; }
+    label { display: block; font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+    input { width: 100%; padding: 15px 13px; font: inherit; border: 1px solid #b9c9d5; border-radius: 10px; outline-offset: 3px; }
+    button { display: block; width: 100%; padding: 14px 12px; margin-top: 12px; border: 0; border-radius: 10px; background: #173c65; color: white; font: inherit; font-weight: 700; font-size: 16px; line-height: 1.3; cursor: pointer; }
+    button.secondary { background: #66788c; }
+    button:disabled { opacity: .6; cursor: progress; }
+    .box { margin: 18px 0 0; padding: 14px; border-radius: 10px; background: #edf2f7; border: 1px solid #dbe5ed; }
+    .ok { color: #165c37; background: #e8f7ed; border-color: #c4e7d0; }
+    .err { color: #8d2929; background: #fdf0ef; border-color: #f0c5bf; }
+    #lettoreQr { width: 100%; overflow: hidden; margin-top: 12px; border-radius: 12px; }
+    #lettoreQr video { border-radius: 12px; }
+    #datiSocio { margin-top: 18px; }
+    #nominativo { font-size: 22px; font-weight: 800; overflow-wrap: anywhere; }
+    .valore { font-size: 16px; padding-top: 8px; }
+    .premio { font-weight: 800; margin-top: 10px; }
+    .hint { margin-top: 22px; font-size: 13px; color: #5c6e7c; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="logo-circolo.png" alt="Logo Circolo Canottieri Lazio" class="logo">
+    <h1>Circolo Canottieri Lazio</h1>
+    <p class="sub">Controller responsabile — scansione e conferma pasto</p>
+
+    <section id="sezioneAccesso">
+      <label for="link">Incolla il link personale del responsabile</label>
+      <input id="link" type="password" placeholder="Link RESP-001" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="url">
+      <button id="verifica" type="button">Verifica accesso</button>
+    </section>
+
+    <div id="stato" class="box" role="status" aria-live="polite">Verifica il responsabile per abilitare la fotocamera.</div>
+
+    <section id="sezioneScanner" hidden>
+      <h2 style="margin-top:24px">Leggi il QR della tessera</h2>
+      <div id="lettoreQr"></div>
+      <button id="avvia" type="button">Avvia fotocamera</button>
+      <button id="ferma" type="button" class="secondary" disabled>Ferma fotocamera</button>
+      <div id="datiSocio" class="box ok" hidden aria-live="polite">
+        <div id="nominativo"></div>
+        <div id="presenze" class="valore"></div>
+        <div id="prossima" class="valore"></div>
+        <div id="ciclo" class="valore"></div>
+        <div id="premio" class="premio"></div>
+      </div>
+      <button id="conferma" type="button" hidden>Conferma presenza (registra il pasto)</button>
+      <button id="nuova" type="button" class="secondary" hidden>Leggi un'altra tessera</button>
+      <button id="esci" type="button" class="secondary">Esci dal collaudo</button>
+    </section>
+
+    <p class="hint">La scansione del QR non registra un pasto. Una nuova presenza viene inserita solo quando premi <strong>Conferma presenza</strong>. Sono ammesse consumazioni diverse nello stesso giorno; ogni conferma distinta vale come un pasto. Non condividere il link personale del responsabile.</p>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    const BASE = 'https://circolo-lazio-api.laziocanottieri.workers.dev';
+    const idRe = /^RESP-00[1-4]$/;
+    const tokenRe = /^[a-fA-F0-9]{64}$/;
+    const $ = id => document.getElementById(id);
+    let credenziali = null;
+    let lettore = null;
+    let avviato = false;
+    let richiestaInCorso = false;
+    let confermaInCorso = false;
+    let operazioneAttiva = null;
+
+    function nuovoIdOperazione() {
+      if (crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 15) | 64;
+      b[8] = (b[8] & 63) | 128;
+      const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+      return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+    }
+
+    function stato(testo, tipo) {
+      $('stato').textContent = testo;
+      $('stato').className = 'box' + (tipo ? ' ' + tipo : '');
+    }
+
+    function datiDaLink(link) {
+      const url = new URL(link);
+      if (url.protocol !== 'https:' || url.hostname !== 'script.google.com' ||
+          !/^\/macros\/s\/[^/?#]+\/exec$/.test(url.pathname) ||
+          url.searchParams.get('pagina') !== 'controller') {
+        throw new Error('LINK_NON_VALIDO');
+      }
+      const idResponsabile = url.searchParams.get('id');
+      const tokenResponsabile = url.searchParams.get('token');
+      if (!idRe.test(idResponsabile || '') || !tokenRe.test(tokenResponsabile || '')) {
+        throw new Error('LINK_NON_VALIDO');
+      }
+      return {idResponsabile, tokenResponsabile};
+    }
+
+    async function chiama(percorso, dati) {
+      const risposta = await fetch(BASE + percorso, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(dati),
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        credentials: 'omit'
+      });
+      const contenuto = await risposta.json();
+      return {ok: risposta.ok, dati: contenuto};
+    }
+
+    $('verifica').addEventListener('click', async () => {
+      let candidate;
+      try { candidate = datiDaLink($('link').value.trim()); }
+      catch (_) { stato('Link non valido. Usa il valore completo di LINK_RESP-001 nelle proprietà del progetto Apps Script originale.', 'err'); return; }
+      $('link').value = '';
+      $('verifica').disabled = true;
+      stato('Verifica del responsabile in corso...', '');
+      try {
+        const esito = await chiama('/api/responsabile/verifica', candidate);
+        if (esito.ok && esito.dati.autorizzato === true && esito.dati.responsabile && esito.dati.responsabile.id === candidate.idResponsabile) {
+          credenziali = candidate;
+          $('sezioneAccesso').hidden = true;
+          $('sezioneScanner').hidden = false;
+          const nome = [esito.dati.responsabile.nome, esito.dati.responsabile.cognome].filter(Boolean).join(' ');
+          stato('ACCESSO AUTORIZZATO — ' + candidate.idResponsabile + (nome ? ' — ' + nome : '') + '. Puoi leggere il QR della tessera.', 'ok');
+        } else {
+          candidate = null;
+          stato(esito.dati.errore === 'ACCESSO_NEGATO' ? 'Accesso negato. Verifica il link del responsabile.' : 'Verifica non completata: ' + String(esito.dati.errore || 'errore API'), 'err');
+        }
+      } catch (_) {
+        candidate = null;
+        stato('Collegamento non riuscito. Riprova dalla pagina pubblicata su GitHub.', 'err');
+      } finally { $('verifica').disabled = false; }
+    });
+
+    async function fermaCamera() {
+      if (lettore && avviato) {
+        try { await lettore.stop(); } catch (_) { /* fotocamera già fermata */ }
+      }
+      avviato = false;
+      if (lettore) {
+        try { lettore.clear(); } catch (_) { /* nessuna operazione */ }
+      }
+      lettore = null;
+      $('ferma').disabled = true;
+      $('avvia').disabled = false;
+    }
+
+    async function qrLetto(testo) {
+      if (richiestaInCorso || confermaInCorso || !credenziali ||
+          (operazioneAttiva && operazioneAttiva.esitoIncerto)) return;
+      const codiceQr = String(testo || '').trim();
+      if (!tokenRe.test(codiceQr)) {
+        stato('QR letto ma non corrisponde al formato delle tessere del Circolo.', 'err');
+        return;
+      }
+      richiestaInCorso = true;
+      $('avvia').disabled = true;
+      await fermaCamera();
+      $('avvia').disabled = true;
+      stato('Tessera letta. Verifica del socio in corso...', '');
+      $('datiSocio').hidden = true;
+      $('conferma').hidden = true;
+      operazioneAttiva = null;
+      try {
+        const esito = await chiama('/api/responsabile/identifica-qr', {...credenziali, codiceQr});
+        const s = esito.dati && esito.dati.socio;
+        if (esito.ok && esito.dati.riconosciuto === true && s && typeof s.nome === 'string' && typeof s.cognome === 'string') {
+          $('nominativo').textContent = [s.nome, s.cognome].filter(Boolean).join(' ').toUpperCase();
+          $('presenze').textContent = 'Presenze effettuate: ' + s.totalePresenze;
+          $('prossima').textContent = 'Prossima presenza: ' + s.presenzaCiclo + ' di 22';
+          $('ciclo').textContent = 'Ciclo: ' + s.numeroCiclo;
+          $('premio').textContent = s.premio === 'NESSUNO' ? 'Nessuno sconto previsto' : s.premio;
+          $('datiSocio').hidden = false;
+          operazioneAttiva = {codiceQr, idOperazione: nuovoIdOperazione(), completata: false, esitoIncerto: false};
+          $('conferma').hidden = false;
+          $('conferma').disabled = false;
+          stato('TESSERA RICONOSCIUTA. Nessun pasto registrato: premi Conferma presenza solo per registrare questa consumazione.', 'ok');
+        } else {
+          const codice = esito.dati && esito.dati.errore;
+          stato(codice === 'TESSERA_NON_RICONOSCIUTA_O_NON_ATTIVA' ? 'Tessera non riconosciuta o non attiva.' : codice === 'ACCESSO_NEGATO' ? 'Accesso del responsabile negato.' : 'Lettura non riuscita: ' + String(codice || 'errore API'), 'err');
+        }
+      } catch (_) {
+        stato('Errore di collegamento durante la lettura. Puoi riprovare.', 'err');
+      } finally {
+        richiestaInCorso = false;
+        $('nuova').hidden = false;
+      }
+    }
+
+    // Il pulsante di conferma riutilizza SEMPRE lo stesso ID in caso di
+    // connessione interrotta o risposta incerta. Un secondo invio della
+    // medesima conferma non genera una seconda riga in Google Sheets.
+    $('conferma').addEventListener('click', async () => {
+      const op = operazioneAttiva;
+      if (!credenziali || !op || op.completata || confermaInCorso || richiestaInCorso) return;
+      if (!window.confirm('Confermi la registrazione di un pasto per questo socio?')) return;
+      confermaInCorso = true;
+      $('conferma').disabled = true;
+      $('nuova').disabled = true;
+      stato('Registrazione in corso. Non chiudere la pagina.', '');
+      try {
+        const esito = await chiama('/api/responsabile/conferma-presenza', {
+          ...credenziali,
+          codiceQr: op.codiceQr,
+          idOperazione: op.idOperazione
+        });
+        const r = esito.dati || {};
+        if (esito.ok && r.successo === true && typeof r.giaRegistrata === 'boolean') {
+          op.completata = true;
+          op.esitoIncerto = false;
+          $('conferma').hidden = true;
+          $('nuova').disabled = false;
+          $('prossima').textContent = 'Presenza registrata: ' + r.numeroPresenza + ' di 22';
+          $('ciclo').textContent = 'Ciclo: ' + r.ciclo;
+          $('premio').textContent = r.premio === 'NESSUNO' ? 'Nessuno sconto' : r.premio;
+          $('presenze').textContent = r.giaRegistrata ?
+            'Questa conferma era già stata registrata: nessun duplicato.' :
+            'Presenze totali: ' + r.totalePresenze;
+          stato(r.giaRegistrata ?
+            'Conferma già registrata: non è stata inserita una seconda presenza.' :
+            'PASTO REGISTRATO CORRETTAMENTE.', 'ok');
+        } else if (r.errore === 'ACCESSO_NEGATO' || r.errore === 'RICHIESTA_NON_VALIDA') {
+          op.esitoIncerto = false;
+          $('nuova').disabled = false;
+          $('conferma').disabled = false;
+          stato('Operazione rifiutata. Verifica le credenziali o ricomincia dal controller.', 'err');
+        } else {
+          op.esitoIncerto = true;
+          $('conferma').disabled = false;
+          $('nuova').disabled = true;
+          stato('ESITO DA VERIFICARE. Non leggere un altro QR: ripremi Conferma presenza per riprovare con lo STESSO identificativo, senza rischiare duplicati.', 'err');
+        }
+      } catch (_) {
+        op.esitoIncerto = true;
+        $('conferma').disabled = false;
+        $('nuova').disabled = true;
+        stato('CONNESSIONE INTERROTTA: non è noto se il pasto sia stato registrato. Ripremi Conferma presenza: il sistema riutilizzerà la STESSA operazione.', 'err');
+      } finally {
+        confermaInCorso = false;
+      }
+    });
+
+    $('avvia').addEventListener('click', async () => {
+      if (!credenziali || avviato || richiestaInCorso || confermaInCorso ||
+          (operazioneAttiva && operazioneAttiva.esitoIncerto)) return;
+      $('nuova').hidden = true;
+      $('conferma').hidden = true;
+      operazioneAttiva = null;
+      $('datiSocio').hidden = true;
+      $('avvia').disabled = true;
+      try {
+        if (typeof Html5Qrcode !== 'function') throw new Error('LIBRERIA_NON_DISPONIBILE');
+        lettore = new Html5Qrcode('lettoreQr', {formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false});
+        await lettore.start(
+          {facingMode: 'environment'},
+          {fps: 10, qrbox: {width: 220, height: 220}},
+          qrLetto,
+          () => {}
+        );
+        avviato = true;
+        $('ferma').disabled = false;
+        stato('Fotocamera attiva: inquadra il QR della tessera sul Mac.', '');
+      } catch (_) {
+        await fermaCamera();
+        stato('Impossibile avviare la fotocamera. Controlla i permessi di Safari e che il telefono sia su HTTPS.', 'err');
+      }
+    });
+
+    $('ferma').addEventListener('click', async () => {
+      await fermaCamera();
+      stato('Fotocamera fermata. Nessuna nuova presenza registrata.', '');
+    });
+
+    $('nuova').addEventListener('click', () => {
+      if (confermaInCorso || (operazioneAttiva && operazioneAttiva.esitoIncerto)) return;
+      operazioneAttiva = null;
+      $('conferma').hidden = true;
+      $('nuova').hidden = true;
+      $('datiSocio').hidden = true;
+      $('avvia').disabled = false;
+      stato('Pronto per leggere un altro QR.', '');
+    });
+
+    $('esci').addEventListener('click', async () => {
+      if (confermaInCorso) return;
+      if (operazioneAttiva && operazioneAttiva.esitoIncerto &&
+          !window.confirm('ATTENZIONE: esito della registrazione non verificato. Uscendo potresti perdere la possibilità di riprovare con lo stesso identificativo. Vuoi uscire?')) return;
+      await fermaCamera();
+      operazioneAttiva = null;
+      credenziali = null;
+      $('datiSocio').hidden = true;
+      $('sezioneScanner').hidden = true;
+      $('sezioneAccesso').hidden = false;
+      $('nuova').hidden = true;
+      $('link').value = '';
+      stato('Sessione controller terminata.', '');
+    });
+
+    window.addEventListener('pagehide', () => {
+      credenziali = null;
+      if (lettore && avviato) { try { lettore.stop(); } catch (_) {} }
+    });
+  })();
+  </script>
+</body>
+</html>
