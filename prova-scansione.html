@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Circolo Canottieri Lazio — Prova lettura QR</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 18px; background: #f2f5f8; color: #17324d; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+    main { max-width: 500px; margin: 16px auto; padding: 24px 20px; background: #fff; border: 1px solid #dfe7ed; border-radius: 20px; box-shadow: 0 7px 25px rgba(15,35,60,.06); }
+    .logo { display: block; width: min(185px, 65%); height: auto; margin: 0 auto 15px; }
+    h1 { font-size: 22px; margin: 0 0 4px; text-align: center; }
+    .sub { margin: 0 0 24px; color: #607387; text-align: center; }
+    h2 { font-size: 18px; margin: 0 0 14px; }
+    label { display: block; font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+    input { width: 100%; padding: 15px 13px; font: inherit; border: 1px solid #b9c9d5; border-radius: 10px; outline-offset: 3px; }
+    button { display: block; width: 100%; padding: 14px 12px; margin-top: 12px; border: 0; border-radius: 10px; background: #173c65; color: white; font: inherit; font-weight: 700; font-size: 16px; line-height: 1.3; cursor: pointer; }
+    button.secondary { background: #66788c; }
+    button:disabled { opacity: .6; cursor: progress; }
+    .box { margin: 18px 0 0; padding: 14px; border-radius: 10px; background: #edf2f7; border: 1px solid #dbe5ed; }
+    .ok { color: #165c37; background: #e8f7ed; border-color: #c4e7d0; }
+    .err { color: #8d2929; background: #fdf0ef; border-color: #f0c5bf; }
+    #lettoreQr { width: 100%; overflow: hidden; margin-top: 12px; border-radius: 12px; }
+    #lettoreQr video { border-radius: 12px; }
+    #datiSocio { margin-top: 18px; }
+    #nominativo { font-size: 22px; font-weight: 800; overflow-wrap: anywhere; }
+    .valore { font-size: 16px; padding-top: 8px; }
+    .premio { font-weight: 800; margin-top: 10px; }
+    .hint { margin-top: 22px; font-size: 13px; color: #5c6e7c; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="logo-circolo.png" alt="Logo Circolo Canottieri Lazio" class="logo">
+    <h1>Circolo Canottieri Lazio</h1>
+    <p class="sub">Collaudo lettura QR — nessuna registrazione</p>
+
+    <section id="sezioneAccesso">
+      <label for="link">Incolla il link personale del responsabile</label>
+      <input id="link" type="password" placeholder="Link RESP-001" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="url">
+      <button id="verifica" type="button">Verifica accesso</button>
+    </section>
+
+    <div id="stato" class="box" role="status" aria-live="polite">Verifica il responsabile per abilitare la fotocamera.</div>
+
+    <section id="sezioneScanner" hidden>
+      <h2 style="margin-top:24px">Leggi il QR della tessera</h2>
+      <div id="lettoreQr"></div>
+      <button id="avvia" type="button">Avvia fotocamera</button>
+      <button id="ferma" type="button" class="secondary" disabled>Ferma fotocamera</button>
+      <div id="datiSocio" class="box ok" hidden aria-live="polite">
+        <div id="nominativo"></div>
+        <div id="presenze" class="valore"></div>
+        <div id="prossima" class="valore"></div>
+        <div id="ciclo" class="valore"></div>
+        <div id="premio" class="premio"></div>
+      </div>
+      <button id="nuova" type="button" class="secondary" hidden>Leggi un'altra tessera</button>
+      <button id="esci" type="button" class="secondary">Esci dal collaudo</button>
+    </section>
+
+    <p class="hint">Questa prova identifica un socio, ma non può confermare né registrare un pasto. Nessun link personale o QR viene inserito nell'indirizzo della pagina o salvato nel browser. Non condividere il link del responsabile.</p>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    const BASE = 'https://circolo-lazio-api.laziocanottieri.workers.dev';
+    const idRe = /^RESP-00[1-4]$/;
+    const tokenRe = /^[a-fA-F0-9]{64}$/;
+    const $ = id => document.getElementById(id);
+    let credenziali = null;
+    let lettore = null;
+    let avviato = false;
+    let richiestaInCorso = false;
+
+    function stato(testo, tipo) {
+      $('stato').textContent = testo;
+      $('stato').className = 'box' + (tipo ? ' ' + tipo : '');
+    }
+
+    function datiDaLink(link) {
+      const url = new URL(link);
+      if (url.protocol !== 'https:' || url.hostname !== 'script.google.com' ||
+          !/^\/macros\/s\/[^/?#]+\/exec$/.test(url.pathname) ||
+          url.searchParams.get('pagina') !== 'controller') {
+        throw new Error('LINK_NON_VALIDO');
+      }
+      const idResponsabile = url.searchParams.get('id');
+      const tokenResponsabile = url.searchParams.get('token');
+      if (!idRe.test(idResponsabile || '') || !tokenRe.test(tokenResponsabile || '')) {
+        throw new Error('LINK_NON_VALIDO');
+      }
+      return {idResponsabile, tokenResponsabile};
+    }
+
+    async function chiama(percorso, dati) {
+      const risposta = await fetch(BASE + percorso, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(dati),
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        credentials: 'omit'
+      });
+      const contenuto = await risposta.json();
+      return {ok: risposta.ok, dati: contenuto};
+    }
+
+    $('verifica').addEventListener('click', async () => {
+      let candidate;
+      try { candidate = datiDaLink($('link').value.trim()); }
+      catch (_) { stato('Link non valido. Usa il valore completo di LINK_RESP-001 nelle proprietà del progetto Apps Script originale.', 'err'); return; }
+      $('link').value = '';
+      $('verifica').disabled = true;
+      stato('Verifica del responsabile in corso...', '');
+      try {
+        const esito = await chiama('/api/responsabile/verifica', candidate);
+        if (esito.ok && esito.dati.autorizzato === true && esito.dati.responsabile && esito.dati.responsabile.id === candidate.idResponsabile) {
+          credenziali = candidate;
+          $('sezioneAccesso').hidden = true;
+          $('sezioneScanner').hidden = false;
+          const nome = [esito.dati.responsabile.nome, esito.dati.responsabile.cognome].filter(Boolean).join(' ');
+          stato('ACCESSO AUTORIZZATO — ' + candidate.idResponsabile + (nome ? ' — ' + nome : '') + '. Puoi leggere il QR della tessera.', 'ok');
+        } else {
+          candidate = null;
+          stato(esito.dati.errore === 'ACCESSO_NEGATO' ? 'Accesso negato. Verifica il link del responsabile.' : 'Verifica non completata: ' + String(esito.dati.errore || 'errore API'), 'err');
+        }
+      } catch (_) {
+        candidate = null;
+        stato('Collegamento non riuscito. Riprova dalla pagina pubblicata su GitHub.', 'err');
+      } finally { $('verifica').disabled = false; }
+    });
+
+    async function fermaCamera() {
+      if (lettore && avviato) {
+        try { await lettore.stop(); } catch (_) { /* fotocamera già fermata */ }
+      }
+      avviato = false;
+      if (lettore) {
+        try { lettore.clear(); } catch (_) { /* nessuna operazione */ }
+      }
+      lettore = null;
+      $('ferma').disabled = true;
+      $('avvia').disabled = false;
+    }
+
+    async function qrLetto(testo) {
+      if (richiestaInCorso || !credenziali) return;
+      const codiceQr = String(testo || '').trim();
+      if (!tokenRe.test(codiceQr)) {
+        stato('QR letto ma non corrisponde al formato delle tessere del Circolo.', 'err');
+        return;
+      }
+      richiestaInCorso = true;
+      $('avvia').disabled = true;
+      await fermaCamera();
+      $('avvia').disabled = true;
+      stato('Tessera letta. Verifica del socio in corso...', '');
+      $('datiSocio').hidden = true;
+      try {
+        const esito = await chiama('/api/responsabile/identifica-qr', {...credenziali, codiceQr});
+        const s = esito.dati && esito.dati.socio;
+        if (esito.ok && esito.dati.riconosciuto === true && s && typeof s.nome === 'string' && typeof s.cognome === 'string') {
+          $('nominativo').textContent = [s.nome, s.cognome].filter(Boolean).join(' ').toUpperCase();
+          $('presenze').textContent = 'Presenze effettuate: ' + s.totalePresenze;
+          $('prossima').textContent = 'Prossima presenza: ' + s.presenzaCiclo + ' di 22';
+          $('ciclo').textContent = 'Ciclo: ' + s.numeroCiclo;
+          $('premio').textContent = s.premio === 'NESSUNO' ? 'Nessuno sconto previsto' : s.premio;
+          $('datiSocio').hidden = false;
+          stato('TESSERA RICONOSCIUTA — SOLA LETTURA. Nessun pasto registrato.', 'ok');
+        } else {
+          const codice = esito.dati && esito.dati.errore;
+          stato(codice === 'TESSERA_NON_RICONOSCIUTA_O_NON_ATTIVA' ? 'Tessera non riconosciuta o non attiva.' : codice === 'ACCESSO_NEGATO' ? 'Accesso del responsabile negato.' : 'Lettura non riuscita: ' + String(codice || 'errore API'), 'err');
+        }
+      } catch (_) {
+        stato('Errore di collegamento durante la lettura. Puoi riprovare.', 'err');
+      } finally {
+        richiestaInCorso = false;
+        $('nuova').hidden = false;
+      }
+    }
+
+    $('avvia').addEventListener('click', async () => {
+      if (!credenziali || avviato || richiestaInCorso) return;
+      $('nuova').hidden = true;
+      $('datiSocio').hidden = true;
+      $('avvia').disabled = true;
+      try {
+        if (typeof Html5Qrcode !== 'function') throw new Error('LIBRERIA_NON_DISPONIBILE');
+        lettore = new Html5Qrcode('lettoreQr', {formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false});
+        await lettore.start(
+          {facingMode: 'environment'},
+          {fps: 10, qrbox: {width: 220, height: 220}},
+          qrLetto,
+          () => {}
+        );
+        avviato = true;
+        $('ferma').disabled = false;
+        stato('Fotocamera attiva: inquadra il QR della tessera sul Mac.', '');
+      } catch (_) {
+        await fermaCamera();
+        stato('Impossibile avviare la fotocamera. Controlla i permessi di Safari e che il telefono sia su HTTPS.', 'err');
+      }
+    });
+
+    $('ferma').addEventListener('click', async () => {
+      await fermaCamera();
+      stato('Fotocamera fermata. Nessuna presenza registrata.', '');
+    });
+
+    $('nuova').addEventListener('click', () => {
+      $('nuova').hidden = true;
+      $('datiSocio').hidden = true;
+      $('avvia').disabled = false;
+      stato('Pronto per leggere un altro QR.', '');
+    });
+
+    $('esci').addEventListener('click', async () => {
+      await fermaCamera();
+      credenziali = null;
+      $('datiSocio').hidden = true;
+      $('sezioneScanner').hidden = true;
+      $('sezioneAccesso').hidden = false;
+      $('nuova').hidden = true;
+      $('link').value = '';
+      stato('Sessione di prova terminata. Nessuna presenza registrata.', '');
+    });
+
+    window.addEventListener('pagehide', () => {
+      credenziali = null;
+      if (lettore && avviato) { try { lettore.stop(); } catch (_) {} }
+    });
+  })();
+  </script>
+</body>
+</html>
