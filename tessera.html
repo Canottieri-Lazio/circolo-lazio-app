@@ -6,6 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#173c65">
+  <meta http-equiv="Cache-Control" content="no-store">
   <title>La mia Tessera Punti — Circolo Canottieri Lazio</title>
   <style>
     * { box-sizing: border-box; }
@@ -29,6 +31,10 @@
     input { width: 100%; padding: 14px 12px; font-size: 16px; border: 1px solid #b9c9d8; border-radius: 10px; background: white; color: #17324d; }
     input:focus, button:focus-visible { outline: 2px solid #3d82c1; outline-offset: 2px; }
     .info { margin-top: 12px; font-size: 13px; color: #63768a; text-align: center; }
+    .ricorda-dispositivo { margin: 15px 0 0; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; line-height: 1.4; font-weight: 500; }
+    .ricorda-dispositivo input { width: 20px; height: 20px; margin: 0; flex: 0 0 20px; accent-color: #173c65; }
+    .scollega { background: #e8eef4; color: #173c65; border: 1px solid #c9d8e6; margin-top: 20px; font-size: 14px; }
+    .memoria-nota { font-size: 12px; line-height: 1.5; color: #657b8c; margin-top: 8px; text-align: center; }
     .stato { border-radius: 10px; background: #edf4fb; padding: 13px; font-size: 14px; margin-top: 18px; overflow-wrap: anywhere; }
     .stato.errore { background: #fff0ef; color: #9c2727; }
     .stato.ok { background: #e7f7ed; color: #166534; }
@@ -52,10 +58,15 @@
 
       <!-- Compatibilita' con le email vecchie: soltanto se il link non ha gia' le credenziali. -->
       <section id="accessoManuale" hidden>
-        <p>Per recuperare una tessera ricevuta con una vecchia email, incolla qui il collegamento personale.</p>
+        <p>Per aprire la tessera la prima volta, incolla il collegamento personale ricevuto via email. Sullo stesso dispositivo potrai poi aprirla automaticamente.</p>
         <form id="modulo" autocomplete="off">
           <label for="collegamento">Collegamento personale ricevuto via email</label>
           <input id="collegamento" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="https://script.google.com/macros/s/…/exec?pagina=tessera…">
+          <label class="ricorda-dispositivo" for="ricorda">
+            <input id="ricorda" type="checkbox" checked>
+            <span>Ricorda la tessera su questo dispositivo</span>
+          </label>
+          <p class="memoria-nota">Disattiva questa opzione se il telefono è condiviso.</p>
           <button id="verifica" type="submit">Apri la mia tessera</button>
         </form>
         <p class="info">Il collegamento contiene credenziali personali. Non condividerlo.</p>
@@ -70,6 +81,8 @@
           <p>Mostra questo QR al responsabile del ristorante.</p>
         </div>
         <button id="apriPresenze" type="button">Controlla le mie presenze</button>
+        <p id="notaMemoria" class="memoria-nota" hidden></p>
+        <button id="scollegaDispositivo" class="scollega" type="button" hidden>Scollega questa tessera dal dispositivo</button>
       </section>
 
       <section id="schermataPresenze" hidden aria-label="Scheda presenze">
@@ -1410,18 +1423,24 @@ module.exports = QRCode;
   </script>
   <script>
     "use strict";
+    // Solo sul dispositivo personale. Non salviamo QR, presenze o dati anagrafici.
+    // Nota: localStorage e' condiviso tra le pagine dello stesso dominio GitHub Pages.
+    const CHIAVE_LOCALE = "CCL_TESSERA_DISPOSITIVO_V1";
     const API = "https://circolo-lazio-api.laziocanottieri.workers.dev/api/tessera";
     const formatoId = /^CCL-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const formatoToken = /^[a-f0-9]{64}$/i;
     const modulo = document.getElementById("modulo");
     const campo = document.getElementById("collegamento");
     const verifica = document.getElementById("verifica");
+    const ricorda = document.getElementById("ricorda");
     const stato = document.getElementById("stato");
     const tessera = document.getElementById("tessera");
     const schermataPresenze = document.getElementById("schermataPresenze");
     const accessoManuale = document.getElementById("accessoManuale");
     const pulsantePresenze = document.getElementById("apriPresenze");
     const tornaTessera = document.getElementById("tornaTessera");
+    const scollega = document.getElementById("scollegaDispositivo");
+    const notaMemoria = document.getElementById("notaMemoria");
     let credenzialiAttive = null;
 
     function messaggio(testo, tipo) {
@@ -1442,19 +1461,53 @@ module.exports = QRCode;
       return valida(params.get("id") || "", params.get("accesso") || "");
     }
 
-    function estraiVecchioLink(testo) {
+    function estraiLinkPersonale(testo) {
       let link = new URL(testo.trim());
       if (/^(?:[a-z0-9-]+\.)*safelinks\.protection\.outlook\.com$/i.test(link.hostname)) {
         const originale = link.searchParams.get("url");
         if (!originale) throw new Error("Collegamento non riconosciuto.");
         link = new URL(originale);
       }
-      if (link.protocol !== "https:" || link.hostname !== "script.google.com" ||
-          !/^\/macros\/s\/[^/]+\/exec\/?$/.test(link.pathname) ||
-          link.searchParams.get("pagina") !== "tessera") {
-        throw new Error("Incolla il collegamento della tessera ricevuto via email.");
+      if (link.protocol !== "https:") throw new Error("Collegamento non valido.");
+      if (link.hostname === "script.google.com" &&
+          /^\/macros\/s\/[^/]+\/exec\/?$/.test(link.pathname) &&
+          link.searchParams.get("pagina") === "tessera") {
+        return valida(link.searchParams.get("id") || "", link.searchParams.get("accesso") || "");
       }
-      return valida(link.searchParams.get("id") || "", link.searchParams.get("accesso") || "");
+      if (link.hostname === "canottieri-lazio.github.io" &&
+          link.pathname === "/circolo-lazio-app/tessera.html") {
+        const frammento = new URLSearchParams(link.hash.slice(1));
+        return valida(frammento.get("id") || "", frammento.get("accesso") || "");
+      }
+      throw new Error("Incolla il collegamento personale della tessera ricevuto via email.");
+    }
+
+    // La memorizzazione e' nel browser/app di questo dispositivo, mai sul server GitHub.
+    function memorizza(credenziali) {
+      try {
+        localStorage.setItem(CHIAVE_LOCALE, JSON.stringify(credenziali));
+        return true;
+      } catch (_) {
+        return false; // Navigazione privata, impostazioni browser o spazio esaurito.
+      }
+    }
+    function cancellaMemoria() {
+      try { localStorage.removeItem(CHIAVE_LOCALE); } catch (_) { /* Nessun dato accessibile */ }
+    }
+    function recuperaMemoria() {
+      try {
+        const salvato = localStorage.getItem(CHIAVE_LOCALE);
+        if (!salvato) return null;
+        const dati = JSON.parse(salvato);
+        return valida(dati.idSocio, dati.tokenTessera);
+      } catch (_) {
+        cancellaMemoria();
+        return null;
+      }
+    }
+    function pulisciIndirizzo() {
+      // Il token non resta visibile ne' negli URL copiati dalla barra indirizzi.
+      if (location.hash) history.replaceState(null, "", location.pathname);
     }
 
     function aggiornaPresenze(dati) {
@@ -1479,15 +1532,17 @@ module.exports = QRCode;
         method: "POST",
         headers: {"Content-Type":"application/json"},
         body: JSON.stringify(credenzialiAttive),
-        credentials: "omit",
-        cache: "no-store",
-        referrerPolicy: "no-referrer"
+        credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"
       });
       let dati;
       try { dati = await risposta.json(); }
       catch (_) { throw new Error("Risposta del gestionale non leggibile."); }
       if (!risposta.ok || dati.autorizzato !== true) {
-        if (dati.errore === "ACCESSO_NEGATO") throw new Error("Tessera non autorizzata. Verifica il collegamento personale.");
+        if (dati.errore === "ACCESSO_NEGATO") {
+          const errore = new Error("Tessera non autorizzata. Aprila di nuovo dal link personale.");
+          errore.accessoNegato = true;
+          throw errore;
+        }
         throw new Error("Impossibile leggere la tessera (" + (dati.errore || risposta.status) + ").");
       }
       if (!dati.socio || !dati.presenze ||
@@ -1501,7 +1556,8 @@ module.exports = QRCode;
       return dati;
     }
 
-    async function caricaTessera() {
+    async function caricaTessera(salvaSulDispositivo) {
+      verifica.disabled = true;
       pulsantePresenze.disabled = true;
       messaggio("Caricamento tessera…", "");
       try {
@@ -1509,16 +1565,27 @@ module.exports = QRCode;
         window.CCLCreaQr(dati.socio.codiceQr, document.getElementById("qrGrafico"));
         document.getElementById("nome").textContent = [dati.socio.nome, dati.socio.cognome].filter(Boolean).join(" ");
         aggiornaPresenze(dati);
+        let registrata = false;
+        if (salvaSulDispositivo) registrata = memorizza(credenzialiAttive);
+        else cancellaMemoria();
+        scollega.hidden = !registrata;
+        notaMemoria.hidden = false;
+        notaMemoria.textContent = registrata
+          ? "Tessera ricordata su questo dispositivo. Chiunque possa utilizzarlo potrebbe accedere alla tessera."
+          : "Tessera aperta senza memorizzare l'accesso. Conserva l'email per riaprirla.";
+        pulisciIndirizzo();
         tessera.hidden = false;
         schermataPresenze.hidden = true;
         accessoManuale.hidden = true;
         stato.hidden = true;
       } catch (errore) {
+        if (errore.accessoNegato) { cancellaMemoria(); credenzialiAttive = null; pulisciIndirizzo(); }
         tessera.hidden = true;
         schermataPresenze.hidden = true;
         accessoManuale.hidden = false;
-        messaggio(errore.message || "Lettura della tessera non riuscita.", "errore");
+        messaggio((errore && errore.message) || "Lettura della tessera non riuscita.", "errore");
       } finally {
+        verifica.disabled = false;
         pulsantePresenze.disabled = false;
       }
     }
@@ -1527,16 +1594,13 @@ module.exports = QRCode;
       evento.preventDefault();
       if (!modulo.reportValidity()) return;
       try {
-        credenzialiAttive = estraiVecchioLink(campo.value);
-        // Il frammento (#...) resta sul telefono dell'interessato, non viene inviato al server GitHub.
-        const frammento = "#id=" + encodeURIComponent(credenzialiAttive.idSocio) +
-                          "&accesso=" + encodeURIComponent(credenzialiAttive.tokenTessera);
-        history.replaceState(null, "", location.pathname + frammento);
+        credenzialiAttive = estraiLinkPersonale(campo.value);
         campo.value = "";
-        await caricaTessera();
+        // Registrazione locale solo DOPO l'autorizzazione del server.
+        await caricaTessera(ricorda.checked);
       } catch (errore) {
         campo.value = "";
-        messaggio(errore.message || "Collegamento non valido.", "errore");
+        messaggio((errore && errore.message) || "Collegamento non valido.", "errore");
       }
     });
 
@@ -1550,7 +1614,8 @@ module.exports = QRCode;
         schermataPresenze.hidden = false;
         stato.hidden = true;
       } catch (errore) {
-        messaggio(errore.message || "Impossibile aggiornare le presenze.", "errore");
+        if (errore.accessoNegato) { cancellaMemoria(); credenzialiAttive = null; }
+        messaggio((errore && errore.message) || "Impossibile aggiornare le presenze.", "errore");
       } finally {
         pulsantePresenze.disabled = false;
       }
@@ -1562,16 +1627,35 @@ module.exports = QRCode;
       stato.hidden = true;
     });
 
+    scollega.addEventListener("click", function () {
+      if (!window.confirm("Scollegare la tessera da questo dispositivo? Sara' necessario riaprire il link personale per accedere.")) return;
+      cancellaMemoria();
+      credenzialiAttive = null;
+      pulisciIndirizzo();
+      tessera.hidden = true;
+      schermataPresenze.hidden = true;
+      accessoManuale.hidden = false;
+      scollega.hidden = true;
+      notaMemoria.hidden = true;
+      ricorda.checked = true;
+      messaggio("Dispositivo scollegato. Utilizza il collegamento personale per aprire la tessera.", "ok");
+    });
+
+    // Precedenza al link personale dell'email; in sua assenza, all'accesso
+    // salvato nel browser o nell'app installata sullo stesso dispositivo.
     if (location.hash) {
       try {
         credenzialiAttive = credenzialiDaHash();
-        caricaTessera();
+        caricaTessera(true);
       } catch (errore) {
-        messaggio(errore.message || "Collegamento non valido.", "errore");
+        pulisciIndirizzo();
         accessoManuale.hidden = false;
+        messaggio((errore && errore.message) || "Collegamento non valido.", "errore");
       }
     } else {
-      accessoManuale.hidden = false;
+      credenzialiAttive = recuperaMemoria();
+      if (credenzialiAttive) caricaTessera(true);
+      else accessoManuale.hidden = false;
     }
   </script>
 </body>
