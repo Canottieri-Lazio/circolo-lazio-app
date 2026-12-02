@@ -165,8 +165,12 @@
         });
         const esito=await r.json();
         if(r.ok && esito.successo===true){
-          inviato=true;form.reset();tokenSicurezza="";
-          stato("Richiesta inviata correttamente. Riceverai la tessera via email dopo l'approvazione del Circolo.","successo");
+          // Reindirizza solo dopo la conferma positiva del gestionale.
+          // Non trasmette dati personali, QR o token nell'indirizzo.
+          inviato=true;
+          tokenSicurezza="";
+          stato("Richiesta ricevuta. Apertura della pagina di conferma…","successo");
+          window.location.replace("./richiesta-inviata.html");
           return;
         }
         if (esito && esito.errore === "MINORE_NON_AMMESSO") {
