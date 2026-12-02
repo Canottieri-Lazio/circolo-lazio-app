@@ -50,6 +50,10 @@
     <section id="sezioneAccesso">
       <label for="link">Incolla il link personale del responsabile</label>
       <input id="link" type="password" placeholder="Link RESP-001" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="url">
+      <label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:400;margin:12px 0 0">
+        <input id="ricordaController" type="checkbox" checked style="width:18px;height:18px;flex-shrink:0">
+        Ricorda l'accesso su questo dispositivo personale
+      </label>
       <button id="verifica" type="button">Verifica accesso</button>
     </section>
 
@@ -61,7 +65,8 @@
         <button id="menuScanner" type="button">Registra presenza</button>
         <button id="menuRicerca" type="button">Ricerca socio</button>
         <button id="menuApprovazioni" type="button">Approva soci</button>
-        <button id="esciHome" type="button" class="secondary">Esci dal controller</button>
+        <button id="copiaAccesso" type="button" class="secondary">Copia il mio link personale</button>
+        <button id="esciHome" type="button" class="secondary">Esci e rimuovi l'accesso da questo dispositivo</button>
       </div>
       <p class="hint">Le presenze si registrano soltanto dopo la conferma esplicita.</p>
     </section>
@@ -110,6 +115,7 @@
     const BASE = 'https://circolo-lazio-api.laziocanottieri.workers.dev';
     const idRe = /^RESP-00[1-4]$/;
     const tokenRe = /^[a-fA-F0-9]{64}$/;
+    const CHIAVE_MEMORIA = 'CCL_RESPONSABILE_DEVICE_V1';
     const $ = id => document.getElementById(id);
     let credenziali = null;
     let lettore = null;
@@ -161,11 +167,39 @@
       return {ok: risposta.ok, dati: contenuto};
     }
 
-    $('verifica').addEventListener('click', async () => {
-      let candidate;
-      try { candidate = datiDaLink($('link').value.trim()); }
-      catch (_) { stato('Link non valido. Usa il valore completo di LINK_RESP-001 nelle proprietà del progetto Apps Script originale.', 'err'); return; }
-      $('link').value = '';
+    function daHashPersonale() {
+      const p = new URLSearchParams(location.hash.slice(1));
+      const idResponsabile = p.get('id');
+      const tokenResponsabile = p.get('token');
+      if (!idRe.test(idResponsabile || '') || !tokenRe.test(tokenResponsabile || ''))
+        throw new Error('LINK_NON_VALIDO');
+      return {idResponsabile, tokenResponsabile};
+    }
+
+    function memorizzaAccesso(dati) {
+      try { localStorage.setItem(CHIAVE_MEMORIA, JSON.stringify(dati)); return true; }
+      catch (_) { return false; }
+    }
+    function accessoMemorizzato() {
+      try {
+        const dati = JSON.parse(localStorage.getItem(CHIAVE_MEMORIA) || 'null');
+        if (dati && idRe.test(dati.idResponsabile) && tokenRe.test(dati.tokenResponsabile)) return dati;
+      } catch (_) {}
+      return null;
+    }
+    function scollegaAccesso() {
+      try { localStorage.removeItem(CHIAVE_MEMORIA); } catch (_) {}
+    }
+    function pulisciHash() {
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    }
+    function linkPersonale(dati) {
+      return 'https://canottieri-lazio.github.io/circolo-lazio-app/controller-safari.html' +
+        '#id=' + encodeURIComponent(dati.idResponsabile) +
+        '&token=' + encodeURIComponent(dati.tokenResponsabile);
+    }
+
+    async function autentica(candidate, ricorda) {
       $('verifica').disabled = true;
       stato('Verifica del responsabile in corso...', '');
       try {
@@ -174,17 +208,52 @@
           credenziali = candidate;
           $('sezioneAccesso').hidden = true;
           $('menuOperazioni').hidden = false;
+          if (ricorda) {
+            if (!memorizzaAccesso(candidate))
+              stato('Accesso autorizzato; il browser non consente di ricordarlo. Conserva il link personale.', 'ok');
+          } else scollegaAccesso();
+          pulisciHash();
           const nome = [esito.dati.responsabile.nome, esito.dati.responsabile.cognome].filter(Boolean).join(' ');
           stato('ACCESSO AUTORIZZATO — ' + candidate.idResponsabile + (nome ? ' — ' + nome : '') + '. Puoi leggere il QR della tessera.', 'ok');
-        } else {
-          candidate = null;
-          stato(esito.dati.errore === 'ACCESSO_NEGATO' ? 'Accesso negato. Verifica il link del responsabile.' : 'Verifica non completata: ' + String(esito.dati.errore || 'errore API'), 'err');
+          return;
         }
+        scollegaAccesso();
+        pulisciHash();
+        stato(esito.dati.errore === 'ACCESSO_NEGATO' ? 'Accesso negato. Verifica il collegamento personale.' : 'Verifica non completata: ' + String(esito.dati.errore || 'errore API'), 'err');
       } catch (_) {
-        candidate = null;
-        stato('Collegamento non riuscito. Riprova dalla pagina pubblicata su GitHub.', 'err');
+        // In caso di connessione interrotta non cancellare l'accesso memorizzato.
+        pulisciHash();
+        stato('Collegamento non riuscito. Riprova quando torna la connessione.', 'err');
       } finally { $('verifica').disabled = false; }
+    }
+
+    $('verifica').addEventListener('click', async () => {
+      let candidate;
+      try { candidate = datiDaLink($('link').value.trim()); }
+      catch (_) { stato('Link non valido. Incolla il collegamento personale originale del responsabile.', 'err'); return; }
+      $('link').value = '';
+      await autentica(candidate, $('ricordaController').checked);
     });
+
+    $('copiaAccesso').addEventListener('click', async () => {
+      if (!credenziali) return;
+      try {
+        await navigator.clipboard.writeText(linkPersonale(credenziali));
+        stato('Link personale copiato. Invialo soltanto al responsabile autorizzato: contiene una credenziale riservata.', 'ok');
+      } catch (_) {
+        stato('Copia non disponibile. Riapri la pagina in Safari o Chrome tramite HTTPS.', 'err');
+      }
+    });
+
+    // Il link ricevuto personalmente apre direttamente il controller.
+    // Per accessi successivi si usa la memoria locale, solo sul dispositivo scelto.
+    if (location.hash) {
+      try { autentica(daHashPersonale(), $('ricordaController').checked); }
+      catch (_) { pulisciHash(); stato('Collegamento personale non valido.', 'err'); }
+    } else {
+      const salvato = accessoMemorizzato();
+      if (salvato) autentica(salvato, true);
+    }
 
     async function fermaCamera() {
       if (lettore && avviato) {
@@ -343,6 +412,8 @@
       await fermaCamera();
       operazioneAttiva = null;
       credenziali = null;
+      scollegaAccesso();
+      pulisciHash();
       $('datiSocio').hidden = true;
       $('sezioneScanner').hidden = true;
       $('menuOperazioni').hidden = true;
