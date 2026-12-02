@@ -5,6 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <title>Circolo Canottieri Lazio — Controller responsabile</title>
+  <script>
+    // Prima del disegno della pagina, nascondi il modulo di accesso
+    // quando e presente un link personale o un accesso ricordato.
+    (function () {
+      var automatico = !!location.hash;
+      try {
+        automatico = automatico || !!localStorage.getItem('CCL_RESPONSABILE_DEVICE_V1');
+      } catch (_) {}
+      if (automatico) document.documentElement.classList.add('accesso-automatico');
+    })();
+  </script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     :root { color-scheme: light; }
@@ -38,6 +49,19 @@
     .azioni-socio { display: flex; gap: 8px; margin-top: 10px; }
     .azioni-socio button { flex: 1; width: auto; margin: 0; padding: 10px 8px; font-size: 13px; }
     .attenzione { font-size: 13px; color: #805126; }
+    /* Con un link personale non mostrare la schermata di login durante la verifica. */
+    html.accesso-automatico #sezioneAccesso,
+    html.accesso-automatico #stato,
+    html.accesso-automatico #menuOperazioni,
+    html.accesso-automatico main > .hint { display: none !important; }
+    html.accesso-automatico main::after {
+      content: "Apertura del controller…";
+      display: block;
+      color: #607387;
+      text-align: center;
+      font-size: 15px;
+      padding: 8px 0 16px;
+    }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -224,7 +248,10 @@
         // In caso di connessione interrotta non cancellare l'accesso memorizzato.
         pulisciHash();
         stato('Collegamento non riuscito. Riprova quando torna la connessione.', 'err');
-      } finally { $('verifica').disabled = false; }
+      } finally {
+        $('verifica').disabled = false;
+        document.documentElement.classList.remove('accesso-automatico');
+      }
     }
 
     $('verifica').addEventListener('click', async () => {
@@ -249,10 +276,15 @@
     // Per accessi successivi si usa la memoria locale, solo sul dispositivo scelto.
     if (location.hash) {
       try { autentica(daHashPersonale(), $('ricordaController').checked); }
-      catch (_) { pulisciHash(); stato('Collegamento personale non valido.', 'err'); }
+      catch (_) {
+        pulisciHash();
+        stato('Collegamento personale non valido.', 'err');
+        document.documentElement.classList.remove('accesso-automatico');
+      }
     } else {
       const salvato = accessoMemorizzato();
       if (salvato) autentica(salvato, true);
+      else document.documentElement.classList.remove('accesso-automatico');
     }
 
     async function fermaCamera() {
