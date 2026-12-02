@@ -114,10 +114,11 @@
     </section>
 
     <section id="sezioneScanner" hidden>
-      <h2 style="margin-top:24px">Leggi il QR della tessera</h2>
+      <h2 style="margin-top:24px">Registra presenza</h2>
       <div id="lettoreQr"></div>
       <button id="avvia" type="button">Avvia fotocamera</button>
       <button id="ferma" type="button" class="secondary" disabled>Ferma fotocamera</button>
+      <button id="ricercaScanner" type="button">Ricerca socio</button>
       <div id="datiSocio" class="box ok" hidden aria-live="polite">
         <div id="nominativo"></div>
         <div id="presenze" class="valore"></div>
@@ -149,6 +150,8 @@
     let confermaInCorso = false;
     let operazioneAttiva = null;
     let solaConsultazione = false;
+    let ricercaDaScanner = false;
+    let avvioCameraInCorso = false;
 
     function nuovoIdOperazione() {
       if (crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -413,6 +416,8 @@
       operazioneAttiva = null;
       $('datiSocio').hidden = true;
       $('avvia').disabled = true;
+      avvioCameraInCorso = true;
+      $('ricercaScanner').disabled = true;
       try {
         if (typeof Html5Qrcode !== 'function') throw new Error('LIBRERIA_NON_DISPONIBILE');
         lettore = new Html5Qrcode('lettoreQr', {formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false});
@@ -428,6 +433,9 @@
       } catch (_) {
         await fermaCamera();
         stato('Impossibile avviare la fotocamera. Controlla i permessi di Safari e che il telefono sia su HTTPS.', 'err');
+      } finally {
+        avvioCameraInCorso = false;
+        $('ricercaScanner').disabled = false;
       }
     });
 
@@ -447,7 +455,7 @@
     });
 
     $('esci').addEventListener('click', async () => {
-      if (confermaInCorso) return;
+      if (avvioCameraInCorso || richiestaInCorso || confermaInCorso) return;
       if (operazioneAttiva && operazioneAttiva.esitoIncerto &&
           !window.confirm('ATTENZIONE: esito della registrazione non verificato. Uscendo potresti perdere la possibilità di riprovare con lo stesso identificativo. Vuoi uscire?')) return;
       await fermaCamera();
@@ -474,7 +482,7 @@
     }
 
     async function tornaMenu() {
-      if (confermaInCorso || richiestaInCorso ||
+      if (avvioCameraInCorso || confermaInCorso || richiestaInCorso ||
           (operazioneAttiva && operazioneAttiva.esitoIncerto)) {
         stato('Completa o verifica la registrazione in corso prima di cambiare schermata.', 'err');
         return;
@@ -489,15 +497,37 @@
       stato('Controller pronto. Nessuna presenza registrata durante la navigazione.', 'ok');
     }
 
-    $('menuScanner').addEventListener('click', () => {
+    function apriScannerPronto() {
       solaConsultazione = false;
       mostraPannello('sezioneScanner');
-      stato('Pronto: avvia la fotocamera e inquadra la tessera.', '');
-    });
-    $('menuRicerca').addEventListener('click', () => {
-      mostraPannello('sezioneRicerca');
+      stato('Pronto: avvia la fotocamera oppure ricerca il socio.', '');
+    }
+    function apriRicerca(daScanner) {
+      ricercaDaScanner = daScanner;
+      $('tornaRicerca').textContent = daScanner ? 'Torna a Registra presenza' : 'Torna al menu';
+      $('termineRicerca').value = '';
       $('risultatiRicerca').replaceChildren();
+      mostraPannello('sezioneRicerca');
       stato('Inserisci almeno 3 lettere del nome o cognome.', '');
+    }
+    $('menuScanner').addEventListener('click', apriScannerPronto);
+    $('menuRicerca').addEventListener('click', () => apriRicerca(false));
+    $('ricercaScanner').addEventListener('click', async () => {
+      if (!credenziali || avvioCameraInCorso || richiestaInCorso || confermaInCorso ||
+          (operazioneAttiva && operazioneAttiva.esitoIncerto)) {
+        stato('Completa o verifica la registrazione in corso prima di cambiare schermata.', 'err');
+        return;
+      }
+      richiestaInCorso = true;
+      try {
+        await fermaCamera();
+        operazioneAttiva = null;
+        solaConsultazione = false;
+        $('conferma').hidden = true;
+        $('nuova').hidden = true;
+        $('datiSocio').hidden = true;
+        apriRicerca(true);
+      } finally { richiestaInCorso = false; }
     });
     $('menuApprovazioni').addEventListener('click', () => {
       mostraPannello('sezioneApprovazioni');
@@ -505,7 +535,11 @@
     });
     $('esciHome').addEventListener('click', () => $('esci').click());
     $('tornaScanner').addEventListener('click', tornaMenu);
-    $('tornaRicerca').addEventListener('click', tornaMenu);
+    $('tornaRicerca').addEventListener('click', () => {
+      if (richiestaInCorso || confermaInCorso || $('cercaSoci').disabled) return;
+      if (ricercaDaScanner) apriScannerPronto();
+      else tornaMenu();
+    });
     $('tornaApprovazioni').addEventListener('click', tornaMenu);
 
     async function apriSocioDaRicerca(idSocio, soloLettura, bottone) {
@@ -531,7 +565,7 @@
     }
 
     $('cercaSoci').addEventListener('click', async () => {
-      if (!credenziali) return;
+      if (!credenziali || richiestaInCorso || confermaInCorso || $('cercaSoci').disabled) return;
       const termine = $('termineRicerca').value.trim();
       if (termine.length < 3 || termine.length > 60) {
         stato('Inserisci almeno 3 lettere del nome o cognome.', 'err');
