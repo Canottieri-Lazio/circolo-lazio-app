@@ -9,7 +9,17 @@
   <meta name="apple-mobile-web-app-title" content="Tessera CCL">
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png">
-  <link rel="manifest" href="./manifest-tessera.webmanifest">
+  <script>
+    // Apple: conserva l'indirizzo personale di installazione, come Oneleven MTB.
+    // Android: mantiene il manifest dedicato e la memoria del browser.
+    if (!(/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) {
+      const manifest = document.createElement('link');
+      manifest.rel = 'manifest';
+      manifest.href = './manifest-tessera.webmanifest';
+      document.head.appendChild(manifest);
+    }
+  </script>
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#173c65">
@@ -1579,7 +1589,7 @@ module.exports = QRCode;
         notaMemoria.textContent = registrata
           ? "Tessera ricordata su questo dispositivo. Chiunque possa utilizzarlo potrebbe accedere alla tessera."
           : "Tessera aperta senza memorizzare l'accesso. Conserva l'email per riaprirla.";
-        pulisciIndirizzo();
+        if (!salvaSulDispositivo || window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches) pulisciIndirizzo();
         tessera.hidden = false;
         schermataPresenze.hidden = true;
         accessoManuale.hidden = true;

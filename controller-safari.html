@@ -9,7 +9,17 @@
   <meta name="apple-mobile-web-app-title" content="Controller CCL">
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png">
-  <link rel="manifest" href="./manifest-controller.webmanifest">
+  <script>
+    // Apple: conserva l'indirizzo personale di installazione, come Oneleven MTB.
+    // Android: mantiene il manifest dedicato e la memoria del browser.
+    if (!(/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) {
+      const manifest = document.createElement('link');
+      manifest.rel = 'manifest';
+      manifest.href = './manifest-controller.webmanifest';
+      document.head.appendChild(manifest);
+    }
+  </script>
   <meta name="theme-color" content="#173c65">
   <title>Circolo Canottieri Lazio — Controller responsabile</title>
   <script>
@@ -247,7 +257,7 @@
             if (!memorizzaAccesso(candidate))
               stato('Accesso autorizzato; il browser non consente di ricordarlo. Conserva il link personale.', 'ok');
           } else scollegaAccesso();
-          pulisciHash();
+          if (!ricorda || window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches) pulisciHash();
           const nome = [esito.dati.responsabile.nome, esito.dati.responsabile.cognome].filter(Boolean).join(' ');
           stato('ACCESSO AUTORIZZATO — ' + candidate.idResponsabile + (nome ? ' — ' + nome : '') + '. Puoi leggere il QR della tessera.', 'ok');
           return;
@@ -256,8 +266,7 @@
         pulisciHash();
         stato(esito.dati.errore === 'ACCESSO_NEGATO' ? 'Accesso negato. Verifica il collegamento personale.' : 'Verifica non completata: ' + String(esito.dati.errore || 'errore API'), 'err');
       } catch (_) {
-        // In caso di connessione interrotta non cancellare l'accesso memorizzato.
-        pulisciHash();
+        // In caso di connessione interrotta conserva anche il link di avvio.
         stato('Collegamento non riuscito. Riprova quando torna la connessione.', 'err');
       } finally {
         $('verifica').disabled = false;
