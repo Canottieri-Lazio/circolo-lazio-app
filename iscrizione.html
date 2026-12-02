@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#173c65">
-  <title>Iscrizione soci — Circolo Canottieri Lazio</title>
+  <title>Adesione Tessera Punti Ristorante — Circolo Canottieri Lazio</title>
   <style>
     :root{color-scheme:light;--navy:#173c65;--ink:#193653;--muted:#60758c;--line:#d5e0eb;--bg:#f1f5f9}
     *{box-sizing:border-box}
@@ -41,9 +41,9 @@
 <body>
   <main>
     <img class="logo" src="./logo-circolo.png" alt="Logo Circolo Canottieri Lazio" width="240" height="80">
-    <h1>Richiesta di iscrizione</h1>
-    <p class="subtitle">Circolo Canottieri Lazio<br>Programma presenze ristorante</p>
-    <div class="intro">Compila i dati per richiedere la tessera digitale. Dopo l'approvazione di un responsabile, riceverai via email il collegamento personale con il QR. La richiesta non attiva immediatamente la tessera.</div>
+    <h1>Richiesta di adesione — Tessera Punti Ristorante</h1>
+    <p class="subtitle">Circolo Canottieri Lazio</p>
+    <div class="intro">Questo modulo è dedicato alle persone che hanno ricevuto il collegamento da un responsabile del Circolo, sia soci sia clienti esterni. Compila i dati per richiedere la Tessera Punti Ristorante. Dopo l’approvazione di un responsabile riceverai via email il collegamento personale con il QR. La richiesta non costituisce domanda di ammissione come socio del Circolo e non attiva immediatamente la tessera.</div>
     <form id="modulo">
       <div class="field"><label for="nome">Nome *</label><input id="nome" name="nome" type="text" autocomplete="given-name" maxlength="80" required></div>
       <div class="field"><label for="cognome">Cognome *</label><input id="cognome" name="cognome" type="text" autocomplete="family-name" maxlength="80" required></div>
@@ -56,12 +56,12 @@
       <div class="privacy">
         <label><input id="informativa" type="checkbox" required disabled><span>Dichiaro di aver preso visione dell'<a id="linkPrivacy" href="https://www.canottierilazio.it/wp-content/uploads/2020/04/Informativa-privacy-soci-CCLazio.pdf" target="_blank" rel="noopener noreferrer">informativa sul trattamento dei dati personali</a>. *</span></label>
       </div>
-      <p class="full" style="font-size:12px;color:#60758c;margin:0;line-height:1.55">Documento attualmente pubblicato sul sito del Circolo. L’invio delle richieste resterà disabilitato fino alla verifica dell’informativa per il nuovo servizio digitale.</p>
+      <p class="full" style="font-size:12px;color:#60758c;margin:0;line-height:1.55">Informativa generale pubblicata sul sito del Circolo. Prima dell’attivazione del modulo dovrà essere approvata anche l’informativa integrativa sul programma Tessera Punti Ristorante, valida per soci e clienti esterni.</p>
       <div class="captcha"><div id="turnstile-mount"></div></div>
-      <button id="invia" type="submit" disabled>Invia richiesta di iscrizione</button>
+      <button id="invia" type="submit" disabled>Invia richiesta di adesione</button>
       <div id="messaggio" class="attesa" role="status" aria-live="polite">Verifica della disponibilità del servizio in corso…</div>
     </form>
-    <footer>Le iscrizioni sono soggette ad approvazione del Circolo.<br>Non vengono assegnati punti prima dell'attivazione.</footer>
+    <footer>Le richieste di adesione sono soggette ad approvazione del Circolo.<br>Non vengono assegnati punti prima dell'attivazione.</footer>
   </main>
   <script>
     "use strict";
@@ -94,7 +94,7 @@
         if(!c.pronto || typeof c.turnstileSiteKey !== "string" ||
             typeof c.informativaPrivacyUrl !== "string" ||
             !c.informativaPrivacyUrl.startsWith("https://")) {
-          stato("Le iscrizioni online non sono ancora attive. Il modulo sarà disponibile dopo la configurazione del Circolo.", "attesa");
+          stato("Le adesioni online non sono ancora attive. Il modulo sarà disponibile dopo la configurazione del Circolo.", "attesa");
           return;
         }
         privacyLink.href = c.informativaPrivacyUrl;
