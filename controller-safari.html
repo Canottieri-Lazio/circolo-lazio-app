@@ -40,6 +40,7 @@
     #nominativo { font-size: 22px; font-weight: 800; overflow-wrap: anywhere; }
     .valore { font-size: 16px; padding-top: 8px; }
     .premio { font-weight: 800; margin-top: 10px; }
+    .premio-compleanno { padding: 14px; background: #e8f7ed; color: #155e38; border: 2px solid #78c89f; border-radius: 12px; font-size: 19px; line-height: 1.4; }
     .hint { margin-top: 22px; font-size: 13px; color: #5c6e7c; }
     .stack { display: grid; gap: 8px; margin: 14px 0; }
     .stack button { margin: 0; }
@@ -324,9 +325,11 @@
           $('presenze').textContent = 'Presenze effettuate: ' + s.totalePresenze;
           $('prossima').textContent = 'Prossima presenza: ' + s.presenzaCiclo + ' di 22';
           $('ciclo').textContent = 'Ciclo: ' + s.numeroCiclo;
-          $('premio').textContent = s.premio === 'NESSUNO' ? 'Nessuno sconto previsto' : s.premio;
+          $('premio').textContent = s.gratuitaCompleanno ? '🎂 COMPLEANNO — PASTO GRATUITO OFFERTO DAL CIRCOLO (100%)' :
+            (s.premio === 'NESSUNO' ? (s.compleannoOggi ? 'Regalo compleanno già utilizzato oggi. Nessuno sconto previsto.' : 'Nessuno sconto previsto') : s.premio);
+          $('premio').classList.toggle('premio-compleanno', s.gratuitaCompleanno === true);
           $('datiSocio').hidden = false;
-          operazioneAttiva = solaConsultazione ? null : {codiceQr, idOperazione: nuovoIdOperazione(), completata: false, esitoIncerto: false};
+          operazioneAttiva = solaConsultazione ? null : {codiceQr, idOperazione: nuovoIdOperazione(), completata: false, esitoIncerto: false, gratuitaCompleanno: s.gratuitaCompleanno === true};
           $('conferma').hidden = solaConsultazione;
           $('conferma').disabled = false;
           stato(solaConsultazione ? 'SCHEDA SOCIO CONSULTATA. Nessun pasto registrato.' : 'TESSERA RICONOSCIUTA. Nessun pasto registrato: premi Conferma presenza solo per registrare questa consumazione.', 'ok');
@@ -348,7 +351,10 @@
     $('conferma').addEventListener('click', async () => {
       const op = operazioneAttiva;
       if (!credenziali || !op || op.completata || confermaInCorso || richiestaInCorso) return;
-      if (!window.confirm('Confermi la registrazione di un pasto per questo socio?')) return;
+      const richiestaConferma = op.gratuitaCompleanno ?
+        '🎂 COMPLEANNO: confermi la registrazione del PASTO GRATUITO offerto dal Circolo?' :
+        'Confermi la registrazione di un pasto per questo socio?';
+      if (!window.confirm(richiestaConferma)) return;
       confermaInCorso = true;
       $('conferma').disabled = true;
       $('nuova').disabled = true;
@@ -367,7 +373,10 @@
           $('nuova').disabled = false;
           $('prossima').textContent = 'Presenza registrata: ' + r.numeroPresenza + ' di 22';
           $('ciclo').textContent = 'Ciclo: ' + r.ciclo;
-          $('premio').textContent = r.premio === 'NESSUNO' ? 'Nessuno sconto' : r.premio;
+          $('premio').textContent = r.gratuitaCompleanno === true ?
+            '🎂 COMPLEANNO — PASTO GRATUITO OFFERTO DAL CIRCOLO (100%)' :
+            (r.premio === 'NESSUNO' ? 'Nessuno sconto' : r.premio);
+          $('premio').classList.toggle('premio-compleanno', r.gratuitaCompleanno === true);
           $('presenze').textContent = r.giaRegistrata ?
             'Questa conferma era già stata registrata: nessun duplicato.' :
             'Presenze totali: ' + r.totalePresenze;
