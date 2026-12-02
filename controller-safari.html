@@ -80,6 +80,7 @@
       font-size: 15px;
       padding: 8px 0 16px;
     }
+    #avvisoApprovazioni { margin: 0; color: #a32121; font-size: 14px; font-weight: 700; text-align: center; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -107,6 +108,7 @@
         <button id="menuScanner" type="button">Registra presenza</button>
         <button id="menuRicerca" type="button">Ricerca socio</button>
         <button id="menuApprovazioni" type="button">Approva soci</button>
+        <p id="avvisoApprovazioni" role="status" aria-live="polite" hidden></p>
         <button id="copiaAccesso" type="button" class="secondary">Copia il mio link personale</button>
         <button id="esciHome" type="button" class="secondary">Esci e rimuovi l'accesso da questo dispositivo</button>
       </div>
@@ -169,6 +171,33 @@
     let solaConsultazione = false;
     let ricercaDaScanner = false;
     let avvioCameraInCorso = false;
+    let controlloApprovazioniInCorso = false;
+    let revisioneApprovazioni = 0;
+    function mostraAvvisoApprovazioni(n, limitato) {
+      const a = $('avvisoApprovazioni');
+      a.textContent = n === 0 ? '' : limitato ? 'Oltre 20 soci in attesa di approvazione' : n === 1 ? '1 socio in attesa di approvazione' : n + ' soci in attesa di approvazione';
+      a.hidden = n === 0;
+    }
+    async function aggiornaAvvisoApprovazioni() {
+      if (!credenziali || controlloApprovazioniInCorso || document.hidden || $('menuOperazioni').hidden) return;
+      const sessione = credenziali;
+      const revisione = revisioneApprovazioni;
+      controlloApprovazioniInCorso = true;
+      try {
+        const e = await chiama('/api/responsabile/richieste', {...sessione});
+        if (credenziali !== sessione || revisione !== revisioneApprovazioni) return;
+        if (!e.ok || !Array.isArray(e.dati && e.dati.richieste)) throw new Error('RICHIESTE_NON_DISPONIBILI');
+        mostraAvvisoApprovazioni(e.dati.richieste.length, e.dati.limitato === true);
+      } catch (_) {
+        if (credenziali === sessione && revisione === revisioneApprovazioni) {
+          $('avvisoApprovazioni').textContent = 'Verifica richieste non disponibile';
+          $('avvisoApprovazioni').hidden = false;
+        }
+      } finally { controlloApprovazioniInCorso = false; }
+    }
+    const timerApprovazioni = setInterval(aggiornaAvvisoApprovazioni, 30000);
+    document.addEventListener('visibilitychange', aggiornaAvvisoApprovazioni);
+    window.addEventListener('pageshow', aggiornaAvvisoApprovazioni);
 
     function nuovoIdOperazione() {
       if (crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -253,6 +282,8 @@
           credenziali = candidate;
           $('sezioneAccesso').hidden = true;
           $('menuOperazioni').hidden = false;
+          mostraAvvisoApprovazioni(0, false);
+          aggiornaAvvisoApprovazioni();
           if (ricorda) {
             if (!memorizzaAccesso(candidate))
               stato('Accesso autorizzato; il browser non consente di ricordarlo. Conserva il link personale.', 'ok');
@@ -342,7 +373,7 @@
         if (esito.ok && esito.dati.riconosciuto === true && s && typeof s.nome === 'string' && typeof s.cognome === 'string') {
           $('nominativo').textContent = [s.nome, s.cognome].filter(Boolean).join(' ').toUpperCase();
           $('presenze').textContent = 'Presenze effettuate: ' + s.totalePresenze;
-          $('prossima').textContent = 'Prossima presenza: ' + s.presenzaCiclo + ' di 22';
+          $('prossima').textContent = s.gratuitaCompleanno ? 'Regalo compleanno fuori conteggio — prossima presenza valida: ' + s.presenzaCiclo + ' di 22' : 'Prossima presenza: ' + s.presenzaCiclo + ' di 22';
           $('ciclo').textContent = 'Ciclo: ' + s.numeroCiclo;
           $('premio').textContent = s.gratuitaCompleanno ? '🎂 COMPLEANNO — PASTO GRATUITO OFFERTO DAL CIRCOLO (100%)' :
             (s.premio === 'NESSUNO' ? (s.compleannoOggi ? 'Regalo compleanno già utilizzato oggi. Nessuno sconto previsto.' : 'Nessuno sconto previsto') : s.premio);
@@ -393,7 +424,7 @@
           op.esitoIncerto = false;
           $('conferma').hidden = true;
           $('nuova').disabled = false;
-          $('prossima').textContent = 'Presenza registrata: ' + r.numeroPresenza + ' di 22';
+          $('prossima').textContent = r.gratuitaCompleanno ? 'Regalo compleanno registrato — conteggio invariato' : 'Presenza registrata: ' + r.numeroPresenza + ' di 22';
           $('ciclo').textContent = 'Ciclo: ' + r.ciclo;
           $('premio').textContent = r.gratuitaCompleanno === true ?
             '🎂 COMPLEANNO — PASTO GRATUITO OFFERTO DAL CIRCOLO (100%)' :
@@ -488,6 +519,8 @@
       await fermaCamera();
       operazioneAttiva = null;
       credenziali = null;
+      revisioneApprovazioni++;
+      mostraAvvisoApprovazioni(0, false);
       scollegaAccesso();
       pulisciHash();
       $('datiSocio').hidden = true;
@@ -506,6 +539,7 @@
       $('sezioneScanner').hidden = id !== 'sezioneScanner';
       $('sezioneRicerca').hidden = id !== 'sezioneRicerca';
       $('sezioneApprovazioni').hidden = id !== 'sezioneApprovazioni';
+      if (id === 'menuOperazioni') aggiornaAvvisoApprovazioni();
     }
 
     async function tornaMenu() {
@@ -654,6 +688,8 @@
         const esito = await chiama('/api/responsabile/richieste', {...credenziali});
         if (!esito.ok || !esito.dati || !Array.isArray(esito.dati.richieste)) throw new Error('ELENCO_NON_DISPONIBILE');
         contenitore.replaceChildren();
+        revisioneApprovazioni++;
+        mostraAvvisoApprovazioni(esito.dati.richieste.length, esito.dati.limitato === true);
         if (esito.dati.richieste.length === 0) {
           contenitore.textContent = 'Nessuna richiesta in attesa.';
           stato('Nessuna richiesta di iscrizione in attesa.', 'ok');
@@ -691,8 +727,8 @@
               if (esito.ok && esito.dati && esito.dati.successo === true) {
                 stato(esito.dati.messaggio || 'Operazione completata.', 'ok');
                 articolo.remove();
-                if (!contenitore.querySelector('.riga-socio'))
-                  contenitore.textContent = 'Nessuna richiesta in attesa.';
+                revisioneApprovazioni++;
+                await caricaRichieste();
               } else {
                 stato('ESITO DA VERIFICARE. Controlla il foglio SOCI e aggiorna l’elenco. Non ripetere l’approvazione automaticamente.', 'err');
               }
