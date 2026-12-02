@@ -48,7 +48,7 @@
       <div class="field"><label for="nome">Nome *</label><input id="nome" name="nome" type="text" autocomplete="given-name" maxlength="80" required></div>
       <div class="field"><label for="cognome">Cognome *</label><input id="cognome" name="cognome" type="text" autocomplete="family-name" maxlength="80" required></div>
       <div class="field full"><label for="luogoNascita">Luogo di nascita *</label><input id="luogoNascita" name="luogoNascita" type="text" autocomplete="off" maxlength="100" required></div>
-      <div class="field full"><label for="dataNascita">Data di nascita *</label><input id="dataNascita" name="dataNascita" type="date" autocomplete="bday" required></div>
+      <div class="field full"><label for="dataNascita">Data di nascita *</label><input id="dataNascita" name="dataNascita" type="date" autocomplete="bday" min="1900-01-01" required><small>La Tessera Punti Ristorante è riservata ai maggiorenni (18 anni compiuti).</small></div>
       <div class="field full"><label for="codiceFiscale">Codice fiscale *</label><input id="codiceFiscale" name="codiceFiscale" type="text" minlength="16" maxlength="16" pattern="[A-Za-z0-9]{16}" spellcheck="false" autocapitalize="characters" autocomplete="off" required><small>16 caratteri alfanumerici</small></div>
       <div class="field full"><label for="telefono">Telefono *</label><input id="telefono" name="telefono" type="tel" autocomplete="tel" maxlength="25" required></div>
       <div class="field full"><label for="email">Email *</label><input id="email" name="email" type="email" autocomplete="email" maxlength="150" required><small>La tessera verrà inviata a questo indirizzo dopo l'approvazione.</small></div>
@@ -56,7 +56,7 @@
       <div class="privacy">
         <label><input id="informativa" type="checkbox" required disabled><span>Dichiaro di aver preso visione dell'<a id="linkPrivacy" href="https://www.canottierilazio.it/wp-content/uploads/2020/04/Informativa-privacy-soci-CCLazio.pdf" target="_blank" rel="noopener noreferrer">informativa sul trattamento dei dati personali</a>. *</span></label>
       </div>
-      <p class="full" style="font-size:12px;color:#60758c;margin:0;line-height:1.55">Informativa generale pubblicata sul sito del Circolo. Prima dell’attivazione del modulo dovrà essere approvata anche l’informativa integrativa sul programma Tessera Punti Ristorante, valida per soci e clienti esterni.</p>
+      <p class="full" style="font-size:12px;color:#60758c;margin:0;line-height:1.55">La richiesta riguarda esclusivamente la Tessera Punti Ristorante e non costituisce domanda di ammissione come socio del Circolo. Leggi l’informativa prima di inviare la richiesta.</p>
       <div class="captcha"><div id="turnstile-mount"></div></div>
       <button id="invia" type="submit" disabled>Invia richiesta di adesione</button>
       <div id="messaggio" class="attesa" role="status" aria-live="polite">Verifica della disponibilità del servizio in corso…</div>
@@ -72,6 +72,24 @@
     const privacy = document.getElementById("informativa");
     const privacyLink = document.getElementById("linkPrivacy");
     const cf = document.getElementById("codiceFiscale");
+    const nascitaInput = document.getElementById("dataNascita");
+    function limiteMaggiorenni() {
+      const parti = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit"
+      }).formatToParts(new Date());
+      const p = nome => parti.find(x => x.type === nome)?.value;
+      return String(Number(p("year")) - 18).padStart(4, "0") + "-" + p("month") + "-" + p("day");
+    }
+    function controllaMaggiorenni() {
+      nascitaInput.max = limiteMaggiorenni();
+      const nonValida = !!nascitaInput.value && nascitaInput.value > nascitaInput.max;
+      nascitaInput.setCustomValidity(nonValida ?
+        "L'adesione alla Tessera Punti Ristorante è riservata ai maggiorenni." : "");
+      return !nonValida;
+    }
+    nascitaInput.addEventListener("input", controllaMaggiorenni);
+    nascitaInput.addEventListener("change", controllaMaggiorenni);
+    controllaMaggiorenni();
     let tokenSicurezza = "";
     let widgetId = null;
     let servizioAttivo = false;
@@ -126,6 +144,7 @@
     }
     form.addEventListener("submit", async (ev)=>{
       ev.preventDefault();
+      controllaMaggiorenni();
       if(!form.reportValidity() || !privacy.checked || !tokenSicurezza || !servizioAttivo || inviato || invioInCorso) return;
       invioInCorso=true;aggiornaInvio();stato("Invio della richiesta in corso…","attesa");
       const dati={
@@ -150,7 +169,11 @@
           stato("Richiesta inviata correttamente. Riceverai la tessera via email dopo l'approvazione del Circolo.","successo");
           return;
         }
-        if(esito && ["RICHIESTA_NON_VALIDA","DATI_NON_VALIDI","VERIFICA_SICUREZZA_FALLITA"].includes(esito.errore)){
+        if (esito && esito.errore === "MINORE_NON_AMMESSO") {
+          stato("L'adesione è riservata esclusivamente ai maggiorenni.","errore");
+          tokenSicurezza="";
+          if(widgetId!==null && window.turnstile)window.turnstile.reset(widgetId);
+        } else if(esito && ["RICHIESTA_NON_VALIDA","DATI_NON_VALIDI","VERIFICA_SICUREZZA_FALLITA"].includes(esito.errore)){
           stato("Verifica i dati e riprova. Se il controllo di sicurezza è scaduto, completalo nuovamente.","errore");
           tokenSicurezza="";
           if(widgetId!==null && window.turnstile)window.turnstile.reset(widgetId);
